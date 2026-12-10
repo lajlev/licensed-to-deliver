@@ -13,7 +13,7 @@ import { TUNING, LEVELS, COURIER, CHAIN_RE } from '../../../data/missions.js';
 import { TASKS } from '../../../data/tasks.js';
 import { POLICE_EV } from '../../police/tuning.js';
 import { JOBS_EV } from '../events.js';
-import { rnd, pick, dist, clamp, levelInfo, addXp, routeMetres, streetName } from './shared.js';
+import { rnd, pick, clamp, levelInfo, addXp, routeMetres, streetName } from './shared.js';
 
 let nextOfferId = 1;
 
@@ -58,20 +58,27 @@ export class Courier {
   /** Reward of an order: base + distance, career level, rating, size and fragility. */
   rewardFor(metres, size, fragile) {
     const L = this.level;
-    const r = (TUNING.payBase + metres * TUNING.payPerMetre) * COURIER.payMul * COURIER.levelPay[L - 1] * (1 + 0.08 * (this.st.rating - 3)) * (size > 1 ? 1.2 : 1) * (fragile ? 1.1 : 1);
+    const km = metres / 1000;
+    const distancePay = Math.min(km, COURIER.longRunKm) * COURIER.perKm + Math.max(0, km - COURIER.longRunKm) * COURIER.longRunPerKm;
+    const r = (COURIER.pickupFee + distancePay) * COURIER.levelPay[L - 1] * (1 + 0.08 * (this.st.rating - 3)) * (size > 1 ? 1.2 : 1) * (fragile ? 1.1 : 1);
     return Math.round(r);
   }
 
-  _gen(area = null) {
+  _gen(area = null, bikeRun = false) {
     const ctx = this.ctx, w = ctx.world, pl = ctx.player, g = w.drive;
     if (!pl || !this.pool.length || !g) return null;
-    const L = this.level, maxM = COURIER.maxMetres[L - 1];
+    const L = this.level, short = COURIER.bikeRun;
+    const minM = bikeRun ? short.minMetres : short.maxMetres;
+    const maxM = bikeRun ? short.maxMetres : COURIER.maxMetres[L - 1];
+    const slow = !pl.vehicle || pl.vehicle.def?.bike;
+    const [minPickup, maxPickup] = bikeRun ? short.pickupRangeM : COURIER.pickupRangeM;
+    const eventRange = area && !bikeRun;
+    const pickupLimit = !bikeRun && slow ? COURIER.pickupRangeBikeM : maxPickup;
+    const pickupWiden = bikeRun || slow ? 0.15 : 0.6;
+    const lo = (eventRange ? 40 : minPickup) * PX;
     const used = new Set(this.offers.map((o) => o.from.name));
     for (let attempt = 0; attempt < 6; attempt++) {
-      const widen = 1 + attempt * 0.6;
-      const slow = !pl.vehicle || pl.vehicle.def?.bike; // on foot or on a bike: shorter pickups
-      let lo = COURIER.pickupRangeM[0] * PX, hi = (slow ? COURIER.pickupRangeBikeM * (1 + attempt * 0.15) : COURIER.pickupRangeM[1] * widen) * PX;
-      if (area) { lo = 40 * PX; hi = 1900 * PX; } // an event pulls orders from its whole area
+      const hi = (eventRange ? 1900 : pickupLimit * (1 + attempt * pickupWiden)) * PX;
       const cand = [];
       let tot = 0;
       for (const p of this.pool) {
@@ -88,26 +95,31 @@ export class Courier {
       let r = Math.random() * tot, from = cand[0][0];
       for (const [p, wgt] of cand) { r -= wgt; if (r <= 0) { from = p; break; } }
       for (let k = 0; k < 6; k++) {
-        const n = g.randomNodeInRing(from.x, from.y, COURIER.minMetres * 0.8 * PX, maxM * 0.72 * PX);
+        const n = g.randomNodeInRing(from.x, from.y, minM * 0.65 * PX, maxM * 0.9 * PX);
         if (n < 0) continue;
         const dx = g.x[n], dy = g.y[n];
         const street = streetName(w, dx, dy);
         if (!street) continue;
         const metres = Math.round(routeMetres(w, from, { x: dx, y: dy }));
-        if (metres < COURIER.minMetres || metres > maxM) continue;
+        if (metres < minM || metres > maxM) continue;
         const addr = `${street} ${1 + Math.floor(Math.random() * 79)}`;
         const item = pick(COURIER.items);
-        const size = L >= 3 && Math.random() < 0.3 ? 2 + Math.floor(Math.random() * (COURIER.sizeMax[L - 1] - 1)) : 1;
+        const size = !bikeRun && L >= 3 && Math.random() < 0.3 ? 2 + Math.floor(Math.random() * (COURIER.sizeMax[L - 1] - 1)) : 1;
         const fragile = COURIER.fragile.includes(item);
         const ev = ctx.systems.missions.board?.eventAt(from.x, from.y) || null;
         return {
           id: nextOfferId++, from: { x: from.x, y: from.y, name: from.n, kind: from.k },
-          to: { x: dx, y: dy, name: addr, street }, item, size, fragile, metres,
+          to: { x: dx, y: dy, name: addr, street }, item, size, fragile, metres, bikeRun,
           reward: Math.round(this.rewardFor(metres, size, fragile) * (ev ? 1 + ev.pay : 1)), life: rnd(...COURIER.offerLife), event: ev ? ev.name : null,
         };
       }
     }
     return null;
+  }
+
+  _nextOffer(area = null) {
+    const bikeRun = !this.offers.some((o) => o.bikeRun && this.pickupMetres(o) <= COURIER.pickupRangeBikeM);
+    return this._gen(area, bikeRun) || (area && this._gen(null, bikeRun)) || this._gen(area, !bikeRun);
   }
 
   /** Straight-line metres from the player to an offer's pickup (for the list). */
@@ -130,13 +142,13 @@ export class Courier {
     const want = this.targetCount() + (evs.some((e) => e.global) ? 1 : 0) + (near.some((e) => !e.global) ? TASKS.courierEventBoostOffers : 0);
     if (this._boot) {
       this._boot = false;
-      for (let i = 0; i < Math.min(3, want); i++) { const o = this._gen(); if (o) { this.offers.push(o); changed = true; } }
+      for (let i = 0; i < Math.min(3, want); i++) { const o = this._nextOffer(); if (o) { this.offers.push(o); changed = true; } }
       this._t = rnd(...COURIER.offerEvery);
     } else if (this._t <= 0) {
       this._t = rnd(...COURIER.offerEvery) * (near.length ? 0.6 : 1);
       if (this.offers.length < want) {
         const area = near.find((e) => !e.global && this.offers.filter((q) => q.event === e.name).length < 2) || null;
-        const o = this._gen(area);
+        const o = this._nextOffer(area);
         if (o) { this.offers.push(o); changed = true; }
       }
       else if (this.offers.length > want) { this.offers.shift(); changed = true; }
@@ -194,7 +206,7 @@ export class Courier {
     const nav = ctx.systems?.economy?.getEffects?.().timeLimit ?? 1;
     const limit = Math.round(((o.metres / speed) * TUNING.timeSlack + TUNING.timeBase + TUNING.stopSeconds) * LEVELS[lvl - 1].timeMul * nav);
     return {
-      id: `bybud${o.id}`, kind: 'order', career: 'courier', persist: true, short: `${o.item}: ${o.to.street}`, event: o.event || null, title: `Bybud: ${o.item}`, legal: true, level: lvl, state: 'offered',
+      id: `bybud${o.id}`, kind: 'order', career: 'courier', persist: true, short: `${o.bikeRun ? 'Bike run' : o.item}: ${o.to.street}`, event: o.event || null, title: `${o.bikeRun ? 'Bike run' : 'Bybud'}: ${o.item}`, legal: true, level: lvl, state: 'offered',
       stageIndex: 0, timeLeft: null, timeLimit: limit, timerFrom: 1, timerTo: 2, reward: o.reward, metres: o.metres,
       cargo: { size: o.size, fragile: o.fragile, name: o.item }, damage: 0, loaded: false, offerId: o.id,
       stages: [

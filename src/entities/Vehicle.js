@@ -6,6 +6,7 @@ import { VEHICLES } from '../data/vehicles.js';
 import { bus, EV } from '../core/events.js';
 import { clamp } from '../core/math.js';
 import { opt, playerMayUse } from '../core/options.js';
+import { session } from '../core/state.js';
 
 let nextId = 1;
 
@@ -94,8 +95,9 @@ export class Vehicle {
     const prevX = this.x, prevY = this.y;
     this.surface = world.surfaceAt(this.x, this.y);
     const inWater = world.isWater(this.x, this.y);
-    let maxS = d.maxSpeed * PX * m.speed;
-    let accel = d.accel * PX * m.accel;
+    const speedScale = this.driver === 'player' && d.motorised ? session.state?.vehicleSpeedMultiplier ?? 1 : 1;
+    let maxS = d.maxSpeed * PX * m.speed * speedScale;
+    const accel = d.accel * PX * m.accel;
     let extraDrag = 0;
     // Unclassified ground includes paved plazas: bicycles retain road speed there.
     if (this.surface === 'green' || (this.surface === 'ground' && !d.cyclist)) { maxS *= d.offroad; extraDrag = 0.8; }
@@ -112,7 +114,7 @@ export class Vehicle {
 
     if (throttle > 0) {
       if (vf < -PX) vf += d.brake * PX * dt;
-      else if (vf < maxS) vf += throttle * accel * dt * (1 - 0.6 * clamp(vf / maxS, 0, 1));
+      else if (vf < maxS) vf += throttle * accel * speedScale * dt * (1 - 0.6 * clamp(vf / maxS, 0, 1));
     } else if (throttle < 0) {
       if (vf > PX) vf -= d.brake * PX * dt * -throttle;
       else if (vf > -d.reverse * PX) vf -= accel * 0.6 * dt * -throttle;
@@ -137,7 +139,9 @@ export class Vehicle {
     const lowSpeed = clamp(spd / 5, 0, 1);
     const highSpeed = 1 - 0.42 * clamp(spd / (d.maxSpeed * 1.1), 0, 1);
     const dir = vf >= 0 ? 1 : -1;
-    const turn = steer * d.steer * m.steer * lowSpeed * highSpeed * dir * (hb ? 1.4 : 1);
+    // Ease off steering as higher speeds build to keep lateral slip manageable.
+    const steeringScale = speedScale > 1 ? 1 + (speedScale - 1) * clamp(spd / d.maxSpeed, 0, 1) : 1;
+    const turn = steer * d.steer * m.steer * lowSpeed * highSpeed * dir * (hb ? 1.4 : 1) / steeringScale;
     this.angle += (turn + this.spin) * dt;
     this.spin *= Math.exp(-4 * dt);
 

@@ -200,6 +200,7 @@ session.state = {
   version, cityId, characterId,
   options: { theft, criminalMissions, mayhem, infiniteMoney, noDrivingBan, noSpeedingTickets, noRedLightTickets, gambling }, // lead only; old saves load the new ones as false; set once at new-game time, saved (core/options.js)
   optionsLegacy,                                      // true for an old save loaded as all-ON (continue screen tag)
+  vehicleSpeedMultiplier,                             // Overlay pause menu (saved immediately): 1, 1.25 or 1.5; old saves default to 1
   home: { id, rentPerWeek, paidUntilDay, tier, lateSince, evicted, remindedFor }, // HomeService; 1200 kr/week, first week prepaid; lateSince = day rent became overdue (arrears, one week max), evicted locks sleep, remindedFor = day of the last reminder
   jobs: { courier, taxi, bus, tow },                       // careers (missions/careers/shared.js defaults): courier { xp, rating, scores, decisions, done, failed, declined, earned, lastTicket }, taxi { signed, xp, shifts, fares, earned, best }, bus { signed, xp, shifts, stops, earned, punctual }, tow { shifts, tows, earned }
   licence: { clips, banLeft, decayT },                // traffic rules: clips on the licence, seconds of driving ban left, clean-driving timer
@@ -219,6 +220,7 @@ session.state = {
 ```
 
 - Read effective skills with `skillLevel(state, key)` (purchased level plus character bonus). Skill effects: driving gives speed/grip/steer (already applied in Player), stamina gives run speed and max health (applied in Player), charm gives payouts, streetSmarts gives heat gain/decay, navigation gives time limits.
+- Vehicle physics uses `vehicleSpeedMultiplier` for top speed and forward acceleration when the driver is the player and the vehicle data has `motorised: true`. Steering eases at higher speeds. Speed enforcement reads actual vehicle speed, and roadside wear uses simulated driving time.
 - Saves: localStorage key `aarhus-express:v1:<city>:<character>`, wrapped in try/catch. GameScene autosaves every 30 s, on `REQUEST_SAVE`, and on shutdown. `job` (the tracked pointer) and `heat` are never saved; the persisted jobs live in `tasks.active`.
 
 ## File ownership
@@ -359,7 +361,9 @@ Built by `scripts/fetch-transport.mjs` (Overpass, separate from the main extract
 ### Careers (`ctx.systems.missions.careers`, `src/systems/missions/careers/`)
 Used by `scenes/JobAppScene.js` (key **J**, including Bybud courier, Midtby Taxa taxi, bus, SOS and Tasks). Courier: `courier.offers`, `courier.rating` (1..5), `accept(id)`, `decline(id)`, `pickupMetres(offer)`. Taxi: `taxi.signUp()`, `startShift()`, `endShift()`, `shift`. Bus: `bus.signUp()`, `routes()`, `startShift(routeIdx)`, `endShift()`, `shift`, `aheadBehind()`. Common: `levelInfo(career)`, `shiftActive()`, `summary()`, `abortShift(reason)` (ends the running shift, or the shift using the vehicle when given a second argument). Shift vehicles are `jobVehicle: true`. Taxi and bus pay through `REQUEST_PAY`; courier offers become ordinary MissionSystem orders.
 
-Courier pickups: on a bike or on foot offers come from restaurants within about 800 m (`COURIER.pickupRangeBikeM`; widens 15% per retry only when nothing is nearby), in a car up to 1,600 m.
+Courier pickups: regular orders start by looking within 800 m on a bike or on foot, and 1,600 m in a car. Bybud prioritizes a nearby bike run during startup and whenever a slot opens without one nearby. These orders use one cargo unit and cover 180–650 m from pickup to drop-off. The initial pickup search is 40–450 m and widens 15% per retry. Busy food areas such as Latinerkvarteret, Mejlgade and Aarhus Street Food keep their extra pickup weight.
+
+Courier pay: 24 kr per pickup, 85 kr/km for the first 2 km, then 125 kr/km for the remaining distance. The quote uses the road graph route, with 1.4× straight-line distance when the graph cannot supply a route. Rating, level, cargo and event multipliers apply to the quote. Existing completion adjustments, skill effects, tips and the `REQUEST_PAY` garnishment path apply on delivery. Accepted orders keep their quoted reward and distance through save and reload.
 Fines and jobs: every `police:ticket` with `ratingPenalty > 0` pushes one bad score into the courier rating (penalty 15 is about -0.3 stars; `state.jobs.courier.lastTicket` is shown in the app) and a ticket while a taxi passenger is aboard removes the tip of that fare.
 
 ### Tasks: active list, gigs, events, challenges (`MissionSystem`, `systems/missions/tasks/`, `data/tasks.js`)
@@ -396,9 +400,9 @@ An event announces itself with a pager line and a HUD banner "EVENT: ...", a glo
 
 **Quick challenges** (`tasks/challenges.js`): one is offered every 150-260 s (first after 40 s, max 2 on offer, offer lives 150 s) by pager and in the Tasks tab: reach a landmark in N s (about 60-100 kr, +1 LQ), ride the Ringgaden (5 checkpoints, 150 kr, +2 LQ), no red lights for 10 min (100 kr, +2 LQ; only `redLight` tickets fail it), 5 deliveries with no fine (140 kr; any fine fails it), 3 deliveries in Frederiksbjerg (120 kr). They count `job:completed` (orders) and `police:ticket`.
 
-**UI.** HUD: a compact stack under the money panel (icon by type, short name, distance or progress, countdown orange under 60 s and red under 15 s, tracked row highlighted, event chips below). Minimap: pins by type, event discs, dim rings for other active targets, a line to the tracked target. Job app **Tasks** tab: active rows (Enter tracks, X abandons, penalty shown) then a Nearby list sorted by distance (Enter accepts). Full map **M**: all pins, event areas, legend, Up/Down selects, Enter accepts or tracks, X abandons, details panel, mouse clicks.
+**UI.** HUD: a compact stack under the money panel (icon by type, short name, distance or progress, countdown orange under 60 s and red under 15 s, tracked row highlighted, event chips below). Accepted courier rows also show delivery distance and quoted pay. Minimap: pins by type, event discs, dim rings for other active targets, a line to the tracked target. Job app **Tasks** tab: active rows (Enter tracks, X abandons, penalty shown) then a Nearby list sorted by distance (Enter accepts). Courier offers show the distance to pickup, delivery distance and quoted pay. Full map **M**: all pins, event areas, legend, Up/Down selects, Enter accepts or tracks, X abandons, details panel, mouse clicks.
 
-**Balance of tasks.** A courier order is about 100 kr (+30-60% in an event area). Gigs pay 40-200 kr for 1-5 minutes of work, so the same 60-80 kr per minute as a courier order, with no pickup waiting; challenges pay 60-150 kr plus LQ for something you would do anyway. Events lift earnings by about a third while they last. Fines (bike red light 400 kr) still cost more than one gig.
+**Balance of tasks.** A 500 m courier order quotes about 72 kr and a 1 km order about 118 kr at the starting rating. Gigs pay 40-200 kr for 1-5 minutes of work, and challenges pay 60-150 kr plus LQ. Events lift earnings by about a third while they last. A bike red-light fine costs 400 kr.
 
 ### Traffic rules and police (`src/systems/police/traffic/`, `TrafficSystem.signals/limits`)
 - Signals API: `traffic.signals.approach(from,to)`, `stateOf(ap)` (0 green, 1 amber, 2 red), `redAge(ap)`, `nearby(x,y,r,out)`. Limits API: `traffic.limits.get(a,b)` km/h; AI cruises at the posted limit x 0.82..1.02 and stops at red.
@@ -435,21 +439,18 @@ The road and parked traffic mixes include `electriccar`, `stationcar`, `van`, `s
 RTP verification: `node scripts/money-test.mjs <url>` simulates 10,000 and 200,000 plays with a seeded RNG (scratch 50.3%, slot 69.8% at 200k).
 
 ### Balance (realistic but fun)
-Measured on a production build (25 random start nodes x 3 offers; bike, theft off):
+Sampled 75 starter offers across 25 road nodes with the city bike. The time estimates use a 5.5 m/s riding average and include the ride to pickup.
 
-| quantity | value |
-|---|---|
-| pickup distance (straight line, bike) | avg about 600 m, up to about 800 m (1.4 km only when the area has no restaurant) |
-| delivery distance | avg about 575 m |
-| bike speed | max 7.5 m/s, about 5.5 m/s average in town with stops |
-| reward per delivery | about 81 kr at `payMul 1.5`; **raised to `COURIER.payMul` 1.85 giving about 100 kr** (+ about 10% tip) |
-| time per delivery | about 1,360 m route / 5.5 m/s = 250 s |
-| deliveries per in-game day (1,440 s) | about 5.5 non-stop, about 3.5 at a realistic 60% duty |
-| courier income | about 550 kr per day working non-stop, about 350 kr at 60% duty |
+| order | average pickup route | average delivery route | average quote | estimated time |
+|---|---:|---:|---:|---:|
+| Bike run | 484 m | 410 m | 65 kr | 168 s |
+| Regular | 858 m | 909 m | 112 kr | 326 s |
+
+The mixed sample works out to roughly 300 kr in quoted pay per game day at 60% working time, before completion adjustments or tips.
 
 Decisions:
 - `RULES.FINE_SCALE = 0.4`: a bike red light costs 400 kr (about 0.7-1.1 days of courier income), a car red light 800 kr (1.5-2 days at 60% duty, about 1.5 non-stop), speeding 400-1,600 kr, injury 3,200 kr. A fine always stings but money floors at 0 (no debt) and the bike plus the job app always earn again, so there is no soft-lock. Realistic raw amounts stay visible in the config for the full-scale mode (`FINE_SCALE 1`).
 - Fines are bills now: nothing is paid at the offence, so a fine no longer drains a tiny balance. The real pressure is 7 days to pay, then 100 kr per reminder (3x) and 500 kr + 30% garnish of job pay in inkasso, so ignoring a 400 kr bike fine costs about 1,200 kr by day 16 and slows income. Pay from the Bills tab while it is cheap.
 - Quick loans are deliberately a trap: 5,000 kr costs 10,064 kr in 4 weeks (about 5 days of steady courier income per 1,000 kr borrowed), and a missed instalment adds 500 kr and garnishing. Gambling returns 50% (scratch), 70% (slots) and about 78-83% (bets): the house always wins in the long run.
 - Starting money in realistic games is the character value plus 250 kr (450-650 kr): about one early fine of buffer, low enough to need work. The first week of rent is prepaid.
-- Rent 1,200 kr per week is about 25-35% of one week of steady courier play (2.8 real hours at 350-550 kr per day gives 2,450-3,850 kr), so about 1-1.5 hours of working covers it and leaves room for insurance, repairs and a van rental.
+- At the sampled starter rate, 1,200 kr weekly rent takes about four game days of part-time courier work. A 200 kr e-bike rental costs about two regular orders of gross pay. Buying the 9,000 kr e-bike is a longer-term goal.

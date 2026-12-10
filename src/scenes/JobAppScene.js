@@ -77,7 +77,7 @@ export class JobAppScene extends Phaser.Scene {
       const cap = this.ctx.player.capacity - this.missions.capacityUsed();
       return c.courier.offers.map((o) => ({
         id: o.id, kind: 'offer', title: o.from.name,
-        sub: `to ${o.to.name} · ${fmtMetres(c.courier.pickupMetres(o))} away · ${fmtMetres(o.metres)}${o.size > 1 ? ' · big' : ''}${o.fragile ? ' · fragile' : ''}`,
+        sub: `${fmtMetres(o.metres)} ${o.bikeRun ? 'bike run' : 'delivery'} · ${fmtMetres(c.courier.pickupMetres(o))} to pickup · to ${o.to.name}${o.size > 1 ? ' · big' : ''}${o.fragile ? ' · fragile' : ''}`,
         warn: o.size > cap ? `needs capacity ${o.size}` : '', right: fmtKr(o.reward), life: o.life,
       }));
     }
@@ -250,10 +250,12 @@ export class JobAppScene extends Phaser.Scene {
   taskRows() {
     const m = this.missions, rows = [];
     for (const t of m.taskList()) {
-      rows.push({ kind: 'active', id: t.id, type: t.type, title: t.title, sub: `${t.stageName}${t.progress ? ` · ${t.progress}` : ''}${t.step && t.job && t.job.stages.length > 1 ? ` · step ${t.step}` : ''}`, tracked: t.tracked, job: t.job, pseudo: t.pseudo, timeLeft: t.timeLeft, tag: t.tracked ? 'TRACKED' : t.pseudo ? 'SHIFT' : 'ACTIVE', right: t.timeLeft != null ? fmtTime(t.timeLeft) : (t.reward ? fmtKr(t.reward) : '') });
+      const courier = t.job?.career === 'courier';
+      const route = courier ? `${fmtMetres(t.job.metres)} delivery · ${fmtKr(t.reward)} · ` : '';
+      rows.push({ kind: 'active', id: t.id, type: t.type, title: t.title, sub: `${route}${t.stageName}${t.progress ? ` · ${t.progress}` : ''}${t.step && t.job && t.job.stages.length > 1 ? ` · step ${t.step}` : ''}`, tracked: t.tracked, job: t.job, pseudo: t.pseudo, timeLeft: t.timeLeft, tag: t.tracked ? 'TRACKED' : t.pseudo ? 'SHIFT' : 'ACTIVE', right: t.timeLeft != null ? fmtTime(t.timeLeft) : (!courier && t.reward ? fmtKr(t.reward) : '') });
     }
     for (const e of m.board.entries(true)) {
-      const d = e.dist == null ? '' : `${fmtMetres(e.dist)} · `;
+      const d = e.dist == null ? '' : `${fmtMetres(e.dist)}${e.type === 'courier' ? ' to pickup' : ''} · `;
       rows.push({ kind: 'near', entry: e, type: e.type, title: e.title, sub: `${d}${e.sub}`, tag: e.act.toUpperCase(), right: e.pay ? fmtKr(e.pay) : '', boost: e.boost });
     }
     return rows;
@@ -281,7 +283,7 @@ export class JobAppScene extends Phaser.Scene {
       let l1 = cut(r.title, 44), l2 = '', l3 = '', col = S.paper;
       if (r.kind === 'active') {
         l2 = cut(r.job?.blurb || r.sub, 62);
-        l3 = r.pseudo ? 'Shift: end it in its tab (2 or 3)' : `Abandon: ${m.abandonPenalty(r.job)}${r.job?.reward ? ` · pays ${fmtKr(r.job.reward)}` : ''}`;
+        l3 = r.pseudo ? 'Shift: end it in its tab (2 or 3)' : `Abandon: ${m.abandonPenalty(r.job)}${r.job?.reward && r.job.career !== 'courier' ? ` · pays ${fmtKr(r.job.reward)}` : ''}`;
         col = r.tracked ? S.orange : S.paper;
       } else {
         const e = r.entry;

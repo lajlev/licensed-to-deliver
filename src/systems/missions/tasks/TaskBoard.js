@@ -311,7 +311,7 @@ export class TaskBoard {
       out.push({ key: `gig:${g.id}`, type: 'gig', id: g.id, title: j.title, shortLabel: `${j.short} · ${j.reward} kr`, sub: j.blurb, pay: j.reward, lq: j.lq, ttl: g.ttl, limit: j.timeLimit, x: g.x, y: g.y, dist: metres(g.x, g.y), act: 'Accept', boost: j.event, job: j, stops: j.stages.length });
     }
     for (const o of c.courier.offers) {
-      out.push({ key: `cr:${o.id}`, type: 'courier', id: o.id, title: `Bybud: ${o.item}`, shortLabel: `${o.from.name} · ${o.reward} kr`, sub: `${o.from.name} to ${o.to.name} · ${fmtDist(o.metres)}${o.size > 1 ? ' · big' : ''}${o.fragile ? ' · fragile' : ''}`, pay: o.reward, ttl: o.life, x: o.from.x, y: o.from.y, dist: metres(o.from.x, o.from.y), act: 'Accept', boost: o.event, size: o.size });
+      out.push({ key: `cr:${o.id}`, type: 'courier', id: o.id, title: `${o.bikeRun ? 'Bike run' : 'Bybud'}: ${o.item}`, shortLabel: `${o.from.name} · ${o.reward} kr`, sub: `${fmtDist(o.metres)} delivery · ${o.from.name} to ${o.to.name}${o.size > 1 ? ' · big' : ''}${o.fragile ? ' · fragile' : ''}`, pay: o.reward, ttl: o.life, x: o.from.x, y: o.from.y, dist: metres(o.from.x, o.from.y), act: 'Accept', boost: o.event, size: o.size });
     }
     const offer = m.offer;
     if (offer?.job?.career === 'taxi') {

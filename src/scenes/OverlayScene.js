@@ -3,7 +3,7 @@
  *
  * Opened via EV.OPEN_OVERLAY { mode } or keys (GameScene binds Esc/P = pause, B = shop, K = skills, M = map).
  * Keyboard: Up/Down (or W/S) move, Enter/Space activates, Esc (or the mode's own key) closes. Mouse works too.
- *  - pause:  controls help + Resume / Save / Save & quit (Q)
+ *  - pause:  controls help, save actions and vehicle speed
  *  - shop:   economy.getShopItems(), buy via economy.buy(id); shows price, LQ gain, cooldown, reason
  *  - skills: economy.getSkills(), economy.upgradeSkill(id)
  *  - map:    full minimap texture with landmarks, contacts, current target, police, player, vehicle shops, home
@@ -13,7 +13,7 @@
  */
 import Phaser from 'phaser';
 import { bus, EV } from '../core/events.js';
-import { session, SKILLS, SKILL_MAX, skillLevel } from '../core/state.js';
+import { session, SKILLS, SKILL_MAX, VEHICLE_SPEED_LEVELS, skillLevel } from '../core/state.js';
 import { GAME_W, GAME_H, TITLE } from '../config.js';
 import { C, S, txt, icon, ensureFonts, fmtKr, fmtTime, lqThreshold } from '../ui/theme.js';
 import { drawTaskIcon, taskColor } from '../ui/taskIcons.js';
@@ -51,6 +51,7 @@ const SKILL_DESC = {
 };
 const MODE_KEY = { shop: 'B', skills: 'K', map: 'M', pause: 'P', home: 'E', dealer: 'E' };
 const MODE_TITLE = { shop: 'SHOP', skills: 'SKILLS', map: 'CITY MAP', pause: 'PAUSED', home: 'HOME', dealer: 'VEHICLES' };
+const VEHICLE_SPEED_LABELS = ['Normal', 'Fast +25%', 'Very fast +50%'];
 
 export class OverlayScene extends Phaser.Scene {
   constructor() { super('Overlay'); }
@@ -115,7 +116,7 @@ export class OverlayScene extends Phaser.Scene {
     this.layer?.destroy(true);
     this.layer = this.add.container(0, 0);
     this._top();
-    const hint = { pause: 'Up/Down choose   Enter select   Esc resume', shop: 'Up/Down choose   Enter buy   Esc or B close   K skills   M map', skills: 'Up/Down choose   Enter upgrade   Esc or K close   B shop   M map', map: 'Up/Down select a pin   Enter accept or track   X abandon   click a pin   Esc or M close', home: 'Up/Down choose   Enter select   Esc or E leave', dealer: 'Up/Down choose   Left/Right rental days   Enter buy or rent   Esc or E leave' }[this.mode];
+    const hint = { pause: 'Up/Down choose   Left/Right adjust speed   Enter select   Esc resume', shop: 'Up/Down choose   Enter buy   Esc or B close   K skills   M map', skills: 'Up/Down choose   Enter upgrade   Esc or K close   B shop   M map', map: 'Up/Down select a pin   Enter accept or track   X abandon   click a pin   Esc or M close', home: 'Up/Down choose   Enter select   Esc or E leave', dealer: 'Up/Down choose   Left/Right rental days   Enter buy or rent   Esc or E leave' }[this.mode];
     this.footer.setText(hint);
     this._lr = null;
     this._abandon = null;
@@ -147,24 +148,31 @@ export class OverlayScene extends Phaser.Scene {
 
   // ------------------------------------------------------------ pause
   _pause() {
-    this._count = () => 3;
     const items = ['Resume', 'Save game', 'Save and quit to title'];
+    const speedRow = items.length;
+    const speedIndex = VEHICLE_SPEED_LEVELS.indexOf(this.st.vehicleSpeedMultiplier);
+    const changeSpeed = (step) => {
+      if (this.sel === speedRow) this._setVehicleSpeed(Phaser.Math.Wrap(speedIndex + step, 0, VEHICLE_SPEED_LEVELS.length));
+    };
+    this._count = () => items.length + 1;
+    this._lr = changeSpeed;
     this._do = (i) => {
       if (i === 0) this.close();
       else if (i === 1) { bus.emit(EV.REQUEST_SAVE, {}); this.msg = { t: 'Saved.', c: S.green }; this._render(); }
-      else this._quit();
+      else if (i === 2) this._quit();
+      else changeSpeed(1);
     };
     const g = this._g();
-    g.fillStyle(C.ink2, 1).fillRoundedRect(60, 120, 640, 520, 14).lineStyle(2, C.ink3, 1).strokeRoundedRect(60, 120, 640, 520, 14);
+    g.fillStyle(C.ink2, 1).fillRoundedRect(60, 120, 640, 544, 14).lineStyle(2, C.ink3, 1).strokeRoundedRect(60, 120, 640, 544, 14);
     this._t(90, 138, 'CONTROLS', { head: true, size: 20, color: S.orange });
     CONTROLS.forEach(([k, d], i) => {
-      const y = 174 + i * 32;
+      const y = 174 + i * 30;
       g.fillStyle(C.ink3, 1).fillRoundedRect(90, y, 190, 28, 6);
       this._t(185, y + 14, k, { head: true, size: 15, ox: 0.5, oy: 0.5 });
       this._t(300, y + 14, d, { size: 16, oy: 0.5 });
     });
     items.forEach((label, i) => {
-      const y = 190 + i * 74;
+      const y = 120 + i * 68;
       const sel = i === this.sel;
       g.fillStyle(sel ? C.orange : C.ink2, 1).fillRoundedRect(760, y, 450, 58, 12);
       g.lineStyle(2, sel ? C.paper : C.ink3, 1).strokeRoundedRect(760, y, 450, 58, 12);
@@ -174,10 +182,30 @@ export class OverlayScene extends Phaser.Scene {
       z.on('pointerdown', () => this._do(i));
       this.layer.add(z);
     });
+    g.fillStyle(C.ink2, 1).fillRoundedRect(760, 324, 450, 94, 12);
+    g.lineStyle(2, this.sel === speedRow ? C.orange : C.ink3, 1).strokeRoundedRect(760, 324, 450, 94, 12);
+    this._t(776, 335, 'VEHICLE SPEED', { head: true, size: 17, color: S.paper });
+    this._t(1194, 337, 'Motorised vehicles', { size: 14, ox: 1, color: S.muted });
+    VEHICLE_SPEED_LABELS.forEach((label, i) => {
+      const x = 776 + i * 142;
+      this._button(g, x, 365, 134, 39, label, { selected: i === speedIndex });
+      const z = this.add.zone(x, 365, 134, 39).setOrigin(0).setInteractive({ useHandCursor: true });
+      z.on('pointerdown', () => { this.sel = speedRow; this._setVehicleSpeed(i); });
+      this.layer.add(z);
+    });
     if (this.msg) this._t(760, 430, this.msg.t, { head: true, size: 18, color: this.msg.c });
     this._weekBlock(760, 536);
     const st = this.st.stats || {};
     this._t(760, 470, `Deliveries ${st.deliveries || 0}   ·   Missions ${st.missions || 0}\nBusted ${st.busted || 0}   ·   Knockouts ${st.knockouts || 0}\nEarned ${fmtKr(st.earned || 0)}   ·   Played ${Math.floor((st.playSeconds || 0) / 60)} min`, { size: 15, color: S.muted });
+  }
+
+  _setVehicleSpeed(index) {
+    const multiplier = VEHICLE_SPEED_LEVELS[index];
+    if (this.st.vehicleSpeedMultiplier !== multiplier) {
+      this.st.vehicleSpeedMultiplier = multiplier;
+      bus.emit(EV.REQUEST_SAVE, {});
+    }
+    this._render();
   }
 
   _quit() {

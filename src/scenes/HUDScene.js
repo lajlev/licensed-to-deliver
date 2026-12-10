@@ -27,6 +27,7 @@ import { C, S, F, txt, panel, icon, ensureFonts, fmtKr, fmtTime, lqThreshold } f
 import { Pager } from '../ui/Pager.js';
 import { getContacts } from '../data/contacts.js';
 import { contactEnabled, pursuitEnabled } from '../core/options.js';
+import { fmtMetres } from '../systems/missions/careers/shared.js';
 import { drawTaskIcon, taskColor } from './../ui/taskIcons.js';
 
 const MM = 212; // minimap size
@@ -149,6 +150,7 @@ export class HUDScene extends Phaser.Scene {
     for (let i = 0; i < TASK_ROWS; i++) {
       this.tkRows.push({
         name: txt(this, 0, 0, '', { size: 13 }),
+        quote: txt(this, 0, 0, '', { size: 11, color: S.gold }),
         dist: txt(this, 0, 0, '', { size: 12, color: S.muted, ox: 1 }),
         time: txt(this, 0, 0, '', { head: true, size: 14, ox: 1 }),
       });
@@ -167,13 +169,16 @@ export class HUDScene extends Phaser.Scene {
     this.tkHint.setVisible(list.length > 1);
     this.tkHead.setText(list.length ? `TASKS ${m.slotsUsed()}/${4}` : 'EVENTS');
     this.tkHint.setText('[TAB] TRACK');
-    const x0 = 16, w = 262, rh = 28;
+    const x0 = 16, w = 262;
     let y = 160;
     const cut = (t, k) => (t.length > k ? `${t.slice(0, k - 1)}…` : t);
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
-      if (i >= n + evs.length) { r.name.setVisible(false); r.dist.setVisible(false); r.time.setVisible(false); continue; }
+      if (i >= n + evs.length) { r.name.setVisible(false); r.quote.setVisible(false); r.dist.setVisible(false); r.time.setVisible(false); continue; }
       const isEv = i >= n;
+      const job = list[i]?.job;
+      const courier = !isEv && job?.career === 'courier';
+      const rh = courier ? 42 : 28;
       let type, label, distTxt = '', timeTxt = '', timeCol = S.paper, tracked = false;
       if (!isEv) {
         const t = list[i];
@@ -198,6 +203,8 @@ export class HUDScene extends Phaser.Scene {
       else g.fillStyle(col, 0.9).fillRoundedRect(x0, y + 5, 3, rh - 10, 1.5);
       drawTaskIcon(g, type, x0 + 20, y + rh / 2, 7);
       r.name.setVisible(true).setText(label).setPosition(x0 + 34, y + 6).setColor(tracked ? S.paper : (isEv ? S.muted : '#d9d4c8'));
+      r.quote.setVisible(courier);
+      if (courier) r.quote.setText(`${fmtMetres(job.metres)} delivery · ${fmtKr(job.reward)}`).setPosition(x0 + 34, y + 23);
       r.dist.setVisible(true).setText(distTxt).setPosition(x0 + w - 58, y + 8);
       r.time.setVisible(true).setText(timeTxt).setPosition(x0 + w - 10, y + 5).setColor(timeCol);
       y += rh + 4;

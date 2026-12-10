@@ -70,6 +70,46 @@ await page.waitForFunction(() => window.__game?.scene.getScene('Game')?.player, 
 await wait(5000);
 await G(() => { window.__fails = []; window.__done = []; window.__bus.on('job:failed', (e) => window.__fails.push({ id: e.job.id, reason: e.reason })); window.__bus.on('job:completed', (e) => window.__done.push({ id: e.job.id, payout: e.payout })); });
 
+const quotes = await G(() => {
+  const c = window.__game.scene.getScene('Game').ctx.systems.missions.careers.courier;
+  return [500, 1000, 2000, 4000, 6000].map((m) => c.rewardFor(m, 1, false));
+});
+check('courier quotes grow with route distance', quotes.every((q, i) => i === 0 || q > quotes[i - 1]), quotes);
+check('one 4 km order pays at least 10% more than two 2 km orders', quotes[3] >= 2.2 * quotes[2], quotes);
+const startingOrders = await G(() => {
+  const c = window.__game.scene.getScene('Game').ctx.systems.missions.careers.courier;
+  return c.offers.map((o) => ({ id: o.id, bikeRun: o.bikeRun, pickup: c.pickupMetres(o), metres: o.metres, size: o.size, reward: o.reward }));
+});
+const bikeRun = startingOrders.find((o) => o.bikeRun);
+check('Bybud starts with a nearby, single-capacity bike run and longer work', bikeRun?.size === 1 && bikeRun.pickup <= 800 && bikeRun.metres >= 180 && bikeRun.metres <= 650 && startingOrders.some((o) => !o.bikeRun && o.metres > bikeRun.metres), startingOrders);
+const fallback = await G(() => {
+  const { world, systems } = window.__game.scene.getScene('Game').ctx;
+  const drive = world.drive, original = drive.path;
+  try {
+    drive.path = () => null;
+    const o = systems.missions.careers.courier._gen(null, true);
+    if (!o) return null;
+    return { metres: o.metres, expected: Math.round(Math.hypot(o.from.x - o.to.x, o.from.y - o.to.y) * 1.4 / 8) };
+  } finally {
+    drive.path = original;
+  }
+});
+check('a courier quote falls back to 1.4x straight-line distance when routing is unavailable', fallback && fallback.metres === fallback.expected, fallback);
+await press('j');
+await press('4');
+const nearbyBikeRow = await G((id) => {
+  const app = window.__game.scene.getScene('JobApp');
+  const rows = app.rows(), i = rows.findIndex((r) => r.entry?.type === 'courier' && r.entry.id === id);
+  if (i < 0) return null;
+  app.sel.tasks = i;
+  app.render();
+  const { title, sub, right } = rows[i];
+  return { title, sub, right };
+}, bikeRun?.id);
+check('J Tasks shows the bike-run quote and labels pickup and delivery distances', nearbyBikeRow?.title.startsWith('Bike run') && nearbyBikeRow.sub.includes('to pickup') && nearbyBikeRow.sub.includes(`${Math.round(bikeRun.metres / 10) * 10} m delivery`) && nearbyBikeRow.right.includes(String(bikeRun.reward)), nearbyBikeRow);
+await shot('00-bike-run-tasks');
+await press('Escape');
+
 // ---------------------------------------------------------------- 1. gigs around the player
 const near = await G(() => {
   const g = window.__game.scene.getScene('Game'), b = g.ctx.systems.missions.board, pl = g.player;
@@ -100,7 +140,7 @@ await press('y', 90); await wait(500);
 let ji = await jobsInfo();
 check('Y accepts the gig: 1 active job of kind gig, tracked', ji.n === 1 && ji.kinds[0] === 'gig' && ji.tracked === g0.id && ji.state === g0.id, ji);
 // (b) a courier order from the job app list (programmatic accept of the first offer)
-const co = await G(() => { const m = window.__game.scene.getScene('Game').ctx.systems.missions, c = m.careers.courier; const r = c.accept(c.offers[0].id); return { r, ids: m.jobs.map((j) => j.id) }; });
+const co = await G((id) => { const m = window.__game.scene.getScene('Game').ctx.systems.missions, c = m.careers.courier; const r = c.accept(id); return { r, ids: m.jobs.map((j) => j.id) }; }, bikeRun?.id);
 check('courier order accepted while a gig is active', co.r.ok && co.ids.length === 2, co);
 // (c) a challenge (five deliveries, no fines) and (d) another gig
 const ch = await G(() => { const m = window.__game.scene.getScene('Game').ctx.systems.missions, b = m.board; const c = b.forceChallenge('five'); const r = b.acceptChallenge(c.id); return { r, jobs: m.jobs.length, tracked: m.trackedId }; });
@@ -112,6 +152,8 @@ check('a 5th task is refused: "Task list full"', !full.ok && /full/i.test(full.r
 ji = await jobsInfo();
 await wait(600);
 await shot('02-hud-4-tasks');
+const courierLabels = await G(() => window.__game.scene.getScene('HUD').tkRows.filter((r) => r.quote.visible).map((r) => r.quote.text));
+check('HUD shows delivery distance and quoted pay for the accepted bike run', !!bikeRun && courierLabels.some((s) => s.includes(`${Math.round(bikeRun.metres / 10) * 10} m delivery`) && s.includes(String(bikeRun.reward))), courierLabels);
 
 // ---------------------------------------------------------------- 3. tracking follows arrow + card + target
 const trk = [];
@@ -169,16 +211,22 @@ await finishJob('capB');
 
 // ---------------------------------------------------------------- 6. real gig + courier order + challenge counter, in either order
 await G(() => { const m = window.__game.scene.getScene('Game').ctx.systems.missions; for (const j of m.jobs.slice()) m.abandon(j); });
-await wait(300);
+await G(async () => {
+  const c = window.__game.scene.getScene('Game').ctx.systems.missions.careers.courier;
+  if (!c.offers.some((o) => o.bikeRun)) await window.__simSleep(25000);
+});
 const set = await G(() => {
   const m = window.__game.scene.getScene('Game').ctx.systems.missions, b = m.board, c = m.careers.courier;
   const gg = b.forceGig('jumpstart', { quiet: true });
   const rg = b.acceptGig(gg.id);
-  const rc = c.accept(c.offers[0].id);
+  const offer = c.offers.find((o) => o.bikeRun) || c.offers[0];
+  const rc = c.accept(offer.id);
   const ch = b.forceChallenge('five'); b.acceptChallenge(ch.id);
-  return { gig: gg.id, courier: m.jobs.find((j) => j.career === 'courier')?.id, five: m.jobs.find((j) => j.tpl === 'five')?.id, ok: rg.ok && rc.ok, n: m.jobs.length };
+  const courier = m.jobs.find((j) => j.career === 'courier');
+  return { gig: gg.id, courier: courier?.id, five: m.jobs.find((j) => j.tpl === 'five')?.id, ok: rg.ok && rc.ok, n: m.jobs.length, bikeRun: offer.bikeRun, quoteKept: courier?.reward === offer.reward && courier?.metres === offer.metres };
 });
 check('gig + courier order + challenge accepted together', set.ok && set.n === 3, set);
+check('Bybud replenishes the bike run and acceptance keeps the displayed quote', set.bikeRun && set.quoteKept, set);
 const m0 = await money();
 const cres = await finishJob(set.courier);
 await wait(400);

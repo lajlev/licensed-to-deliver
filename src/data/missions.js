@@ -93,10 +93,13 @@ export const COURIER = {
   appName: 'Bybud',
   hubs: ['latiner', 'jaegergard', 'streetfood', 'mejlgade', 'aboulevarden', 'strøget'], // busy order areas get more offers
   hubRadiusM: 450,
-  maxMetres: [900, 1400, 2000, 2800, 3800], // longest restaurant -> home trip by career level
-  minMetres: 250,
+  maxMetres: [1100, 1400, 2000, 2800, 4200], // longest restaurant -> home trip by career level
+  bikeRun: { minMetres: 180, maxMetres: 650, pickupRangeM: [40, 450] },
   sizeMax: [1, 1, 2, 2, 3], // largest order (capacity units) by level
-  payMul: 1.85, // on top of TUNING.payBase + payPerMetre
+  pickupFee: 24,
+  perKm: 85,
+  longRunKm: 2,
+  longRunPerKm: 125, // marginal rate for kilometres beyond longRunKm
   levelPay: [1.0, 1.1, 1.22, 1.36, 1.5],
   offerEvery: [14, 24], // seconds between new offers (random)
   offerLife: [90, 150], // seconds an offer stays listed

@@ -9,6 +9,7 @@ import { noOptions } from './options.js';
 
 export const SKILLS = ['driving', 'stamina', 'charm', 'streetSmarts', 'navigation'];
 export const SKILL_MAX = 5;
+export const VEHICLE_SPEED_LEVELS = Object.freeze([1, 1.25, 1.5]);
 
 /** The live session. Set by CharacterSelectScene before starting Game. */
 export const session = { state: null };
@@ -28,6 +29,7 @@ export function createInitialState(cityId, characterId, options) {
     characterId,
     // --- game options (lead only; see core/options.js). Set once at new-game time, persisted. ---
     options: { ...noOptions(), ...(options || {}) },
+    vehicleSpeedMultiplier: VEHICLE_SPEED_LEVELS[0],
     // --- home: the rented basement room (data in data/home.js; rent/sleep logic is the HOME specialist's) ---
     // paidUntilDay: game day (economy clock) until which the rent is paid; the first week is prepaid.
     home: { id: 'basement', rentPerWeek: DEFAULT_RENT, paidUntilDay: 7, tier: 0, lateSince: null, evicted: false, remindedFor: null },
@@ -76,7 +78,9 @@ export function loadSave(cityId, characterId) {
     // Old saves have no `options`: they load as the legacy all-ON game (see core/options.js).
     const legacy = !data.options;
     const options = legacy ? { theft: true, criminalMissions: true, mayhem: true } : { ...base.options, ...data.options };
-    return { ...base, ...data, options, optionsLegacy: legacy || !!data.optionsLegacy, home: { ...base.home, ...data.home }, economy: { ...base.economy, ...(data.economy || {}) }, gambling: { ...base.gambling, ...(data.gambling || {}), stats: { ...base.gambling.stats, ...(data.gambling?.stats || {}) } }, licence: { ...base.licence, ...data.licence }, skills: { ...base.skills, ...data.skills }, stats: { ...base.stats, ...data.stats }, job: null, heat: 0 };
+    const vehicleSpeedMultiplier = VEHICLE_SPEED_LEVELS.includes(data.vehicleSpeedMultiplier)
+      ? data.vehicleSpeedMultiplier : base.vehicleSpeedMultiplier;
+    return { ...base, ...data, options, vehicleSpeedMultiplier, optionsLegacy: legacy || !!data.optionsLegacy, home: { ...base.home, ...data.home }, economy: { ...base.economy, ...(data.economy || {}) }, gambling: { ...base.gambling, ...(data.gambling || {}), stats: { ...base.gambling.stats, ...(data.gambling?.stats || {}) } }, licence: { ...base.licence, ...data.licence }, skills: { ...base.skills, ...data.skills }, stats: { ...base.stats, ...data.stats }, job: null, heat: 0 };
   } catch (err) {
     console.warn('loadSave failed', err);
     return null;
