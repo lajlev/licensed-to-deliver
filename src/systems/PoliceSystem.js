@@ -198,6 +198,7 @@ export class PoliceSystem {
       this.unseenT = 0;
       this._setSearching(false);
     }
+    if (amount > 0) { (this.heatLog ||= []).push({ reason, amount: +amount.toFixed(2), t: Math.round(simNow()) }); if (this.heatLog.length > 20) this.heatLog.shift(); }
     this._setHeat(this.ctx.state.heat + amount, reason);
   }
 
@@ -796,7 +797,7 @@ export class PoliceSystem {
       clear() { self.clearHeat('debug'); },
       state() {
         return {
-          heat: self.ctx.state.heat, level: self.level, max: self.maxLevel(), units: self.units.length, chasers: self._countMode('chase'),
+          heat: self.ctx.state.heat, log: (self.heatLog || []).slice(), level: self.level, max: self.maxLevel(), units: self.units.length, chasers: self._countMode('chase'),
           blocks: self.blocks.length, heli: self.heli.active, heliSees: self.heli.sees, seen: self._seen, searching: self.searching,
           stop: self.stop.info(), zone: self.getSearchZone(), hiding: self.hiding, covered: self.covered, impounded: self.impound.list.length,
         };

@@ -597,6 +597,19 @@ for (const L of LANDMARK_BUILDINGS) {
     const ring = el ? outerRings(el)[0] : null;
     if (ring) { buildings.forEach((b, i) => { const c = bCentre(b); if (inPoly(c[0], c[1], ring)) found.add(i); }); how = 'within ' + L.within; }
   }
+  if (L.around) {
+    // every footprint within `metres` of a coordinate, optionally limited by area and building kind (buildingMeta & 15)
+    const [la, lo, rad, minA, maxA, kinds] = L.around, [px, py] = proj(la, lo);
+    buildings.forEach((b, i) => {
+      const c = bCentre(b);
+      if (Math.hypot(c[0] - px, c[1] - py) > rad * SCALE) return;
+      const a = bArea(b);
+      if (a < minA || a > maxA) return;
+      if (kinds && !kinds.includes(buildingMeta[i] & 15)) return;
+      found.add(i);
+    });
+    if (found.size) how = how || 'around';
+  }
   if (L.groupNear && found.size) {
     const seed = [...found].map((i) => bCentre(buildings[i]));
     buildings.forEach((b, i) => { if (found.has(i) || bArea(b) < L.groupNear[1]) return; const c = bCentre(b); if (seed.some((s) => Math.hypot(s[0] - c[0], s[1] - c[1]) <= L.groupNear[0] * SCALE)) found.add(i); });
@@ -631,7 +644,13 @@ function snapToQuay(x, y, offsetPx) {
 const landmarkOverlays = LANDMARK_OVERLAYS.map((o) => {
   let [x, y] = proj(...o.at), rot = o.rot;
   if (o.quay) { const q = snapToQuay(x, y, o.hM * SCALE * 0.25); if (q) { x = q.x; y = q.y; rot = q.rot; } else console.warn('  overlay', o.id, 'no quay found'); }
-  return { id: o.id, sprite: o.sprite, label: o.label, lm: o.lm, x: Math.round(x), y: Math.round(y), w: Math.round(o.wM * SCALE), h: Math.round(o.hM * SCALE), rot: Math.round(rot) };
+  const out = { id: o.id, sprite: o.sprite, label: o.label, lm: o.lm, x: Math.round(x), y: Math.round(y), w: Math.round(o.wM * SCALE), h: Math.round(o.hM * SCALE), rot: Math.round(rot) };
+  if (o.hideBuildings) { // footprints whose centre lies inside the (unrotated) sprite box are not drawn as roofs
+    const hide = [];
+    buildings.forEach((b, i) => { const c = bCentre(b); if (Math.abs(c[0] - out.x) < out.w * 0.42 && Math.abs(c[1] - out.y) < out.h * 0.42) hide.push(i); });
+    out.hide = hide;
+  }
+  return out;
 });
 
 

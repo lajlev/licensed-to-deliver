@@ -6,6 +6,7 @@
 //   await t.waitGameMinutes(5);                       // 5 in-game minutes (1 real second = 1 game minute at scale 1)
 //   t.check('name', cond, info);  process.exit(t.finish());
 import { launchBrowser, IGNORED_CONSOLE } from './browser.mjs';
+import { FRAME_METER_SRC } from './speed.mjs';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -30,6 +31,7 @@ export async function openGame({ url = env.url(), scale = env.timescale(), shots
   const errors = [];
   page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !IGNORED_CONSOLE.test(m.text())) errors.push(`[${m.type()}] ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
+  await page.addInitScript(FRAME_METER_SRC);
   await page.goto(withScale(url, scale));
   const G = (fn, arg) => page.evaluate(fn, arg);
   let pass = 0, fail = 0;
@@ -102,17 +104,25 @@ export async function stopAtCourierMarker(page, stageIndex) {
     const g = window.__game.scene.getScene('Game'), { player, world } = g;
     const actor = player.vehicle || player;
     const stage = g.ctx.state.job.stages[i];
-    let best = null;
-    for (let r = 0; r < stage.radius; r += 12) {
-      for (let direction = 0; direction < 16; direction++) {
-        const a = direction * Math.PI / 8;
-        const x = stage.x + r * Math.cos(a), y = stage.y + r * Math.sin(a);
-        if (world.isBuilding(x, y) || world.isWater(x, y) || world.pushOut(x, y, actor.radius).hit) continue;
-        const clearance = Math.min(...g.vehicles.filter((v) => v !== actor).map((v) => Math.hypot(v.x - x, v.y - y) - v.boundR));
-        const score = Math.min(clearance, 100) - (world.isRoad(x, y) ? 35 : 0);
-        if (!best || score > best.score) best = { x, y, score };
+    // Some markers sit tight against a facade: scan finely, and if no spot clears the actor's full radius,
+    // fall back to any open (non-building, non-water) spot inside the marker; the game pushes the actor out from there.
+    const others = g.vehicles.filter((v) => v !== actor);
+    const scan = (strict) => {
+      let best = null;
+      for (let r = 0; r < stage.radius; r += 4) {
+        for (let direction = 0; direction < 32; direction++) {
+          const a = direction * Math.PI / 16;
+          const x = stage.x + r * Math.cos(a), y = stage.y + r * Math.sin(a);
+          if (world.isBuilding(x, y) || world.isWater(x, y)) continue;
+          if (strict && world.pushOut(x, y, actor.radius).hit) continue;
+          const clearance = others.length ? Math.min(...others.map((v) => Math.hypot(v.x - x, v.y - y) - v.boundR)) : 100;
+          const score = Math.min(clearance, 100) - (world.isRoad(x, y) ? 35 : 0) - r * 0.01;
+          if (!best || score > best.score) best = { x, y, score };
+        }
       }
-    }
+      return best;
+    };
+    const best = scan(true) || scan(false);
     if (!best) throw new Error(`No free standing point at ${stage.name}`);
     return { ...best, id: g.ctx.state.job.id, x0: stage.x, y0: stage.y, radius: stage.radius };
   }, stageIndex);

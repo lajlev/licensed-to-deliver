@@ -30,6 +30,21 @@ window.T = (() => {
     const v = g.vehicles.find((q) => !q.owned && q.drivable && !q.driver && q.def.stealable !== false && !q.def.bike && q.def.capacity >= 2) || g.vehicles.find((q) => q.drivable && !q.driver);
     const e = v.exitPoint(); p.x = e.x; p.y = e.y; await wait(150); p.tryEnter(g.vehicles); await wait(150); return v;
   };
+  const freeSpot = (cx, cy, radius, actor) => {
+    const g = G(), w = g.world, others = g.vehicles.filter((v) => v !== actor);
+    for (const strict of [true, false]) {
+      let best = null;
+      for (let r = 0; r < radius * 0.8; r += 4) for (let d = 0; d < 32; d++) {
+        const a = d * Math.PI / 16, x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
+        if (w.isBuilding(x, y) || w.isWater(x, y) || (strict && w.pushOut(x, y, actor.radius || 8).hit)) continue;
+        const clear = others.length ? Math.min(...others.map((v) => Math.hypot(v.x - x, v.y - y) - (v.boundR || 10))) : 100;
+        const score = Math.min(clear, 60) - r * 0.05;
+        if (!best || score > best.score) best = { x, y, score };
+      }
+      if (best) return best;
+    }
+    return { x: cx, y: cy };
+  };
   const driveJob = async (maxMs = 60000, opts = {}) => {
     const g = G(), M = g.systems.missions, p = g.player; const t0 = performance.now();
     while (M.job && performance.now() - t0 < maxMs) {
@@ -45,7 +60,8 @@ window.T = (() => {
         await wait(300); continue;
       }
       if (!p.vehicle) { await stealNear(); }
-      tele(t.x, t.y); await wait(250);
+      // Stand on a clear spot inside the marker, not its exact centre: an event crowd or a wall there pushes the car out every frame.
+      const f = freeSpot(t.x, t.y, s.radius || 40, p.vehicle || p); tele(f.x, f.y); await wait(250);
       if (p.vehicle) { p.vehicle.vx = 0; p.vehicle.vy = 0; }
       await wait(s.action === 'pickup' ? 1900 : 600);
     }

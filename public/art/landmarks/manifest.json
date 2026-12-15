@@ -7,11 +7,25 @@
       "h": 512,
       "opaque": true
     },
+    "lm_aarhuso": {
+      "game": "art/landmarks/lm_aarhuso.png",
+      "src": "art-source/landmarks/lm_aarhuso.png",
+      "w": 640,
+      "h": 640,
+      "opaque": true
+    },
     "lm_aros": {
       "game": "art/landmarks/lm_aros.png",
       "src": "art-source/landmarks/lm_aros.png",
       "w": 768,
       "h": 768,
+      "opaque": true
+    },
+    "lm_bruuns": {
+      "game": "art/landmarks/lm_bruuns.png",
+      "src": "art-source/landmarks/lm_bruuns.png",
+      "w": 768,
+      "h": 512,
       "opaque": true
     },
     "lm_ceres": {
@@ -42,6 +56,13 @@
       "h": 512,
       "opaque": true
     },
+    "lm_friheden": {
+      "game": "art/landmarks/lm_friheden.png",
+      "src": "art-source/landmarks/lm_friheden.png",
+      "w": 768,
+      "h": 724,
+      "opaque": false
+    },
     "lm_gamleby": {
       "game": "art/landmarks/lm_gamleby.png",
       "src": "art-source/landmarks/lm_gamleby.png",
@@ -63,6 +84,27 @@
       "h": 640,
       "opaque": true
     },
+    "lm_kirke": {
+      "game": "art/landmarks/lm_kirke.png",
+      "src": "art-source/landmarks/lm_kirke.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_latiner": {
+      "game": "art/landmarks/lm_latiner.png",
+      "src": "art-source/landmarks/lm_latiner.png",
+      "w": 640,
+      "h": 640,
+      "opaque": true
+    },
+    "lm_lighthouse": {
+      "game": "art/landmarks/lm_lighthouse.png",
+      "src": "art-source/landmarks/lm_lighthouse.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
     "lm_musikhuset": {
       "game": "art/landmarks/lm_musikhuset.png",
       "src": "art-source/landmarks/lm_musikhuset.png",
@@ -77,11 +119,46 @@
       "h": 768,
       "opaque": true
     },
+    "lm_ridehuset": {
+      "game": "art/landmarks/lm_ridehuset.png",
+      "src": "art-source/landmarks/lm_ridehuset.png",
+      "w": 768,
+      "h": 512,
+      "opaque": true
+    },
     "lm_salling": {
       "game": "art/landmarks/lm_salling.png",
       "src": "art-source/landmarks/lm_salling.png",
       "w": 768,
       "h": 768,
+      "opaque": true
+    },
+    "lm_teater": {
+      "game": "art/landmarks/lm_teater.png",
+      "src": "art-source/landmarks/lm_teater.png",
+      "w": 768,
+      "h": 512,
+      "opaque": true
+    },
+    "lm_uni": {
+      "game": "art/landmarks/lm_uni.png",
+      "src": "art-source/landmarks/lm_uni.png",
+      "w": 640,
+      "h": 640,
+      "opaque": true
+    },
+    "lm_vaeksthus": {
+      "game": "art/landmarks/lm_vaeksthus.png",
+      "src": "art-source/landmarks/lm_vaeksthus.png",
+      "w": 640,
+      "h": 640,
+      "opaque": true
+    },
+    "lm_vorfrue": {
+      "game": "art/landmarks/lm_vorfrue.png",
+      "src": "art-source/landmarks/lm_vorfrue.png",
+      "w": 768,
+      "h": 512,
       "opaque": true
     }
   }

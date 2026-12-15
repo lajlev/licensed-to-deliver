@@ -213,7 +213,7 @@ for (const classic of [false, true]) {
       await t.holdSim('w', 2);
       const result = await t.G(() => {
         const g = window.__game.scene.getScene('Game');
-        return { fps: Math.round(window.__game.loop.actualFps), heat: g.systems.police.getLevel(), units: g.systems.police.units.length, traffic: g.systems.traffic.cars.filter((v) => !v.def.cyclist).length };
+        return { fps: Math.round((window.__capacityFps ? window.__capacityFps() : window.__game.loop.actualFps)), heat: g.systems.police.getLevel(), units: g.systems.police.units.length, traffic: g.systems.traffic.cars.filter((v) => !v.def.cyclist).length };
       });
       check('heat-5 pursuit stays over 80 fps with full traffic', result.fps >= 80 && result.heat === 5 && result.units >= 6 && result.traffic >= 26, result);
       await t.shot('heat-five');

@@ -56,6 +56,17 @@ export const POI_BLOCKLIST = [
 // `lm` links to the landmark id in LANDMARKS (name label + nearestLandmark()).
 // ---------------------------------------------------------------------------
 export const LANDMARK_BUILDINGS = [
+  // Neighbourhood swatches and generic types first: later (specific) entries override them on shared footprints.
+  { id: 'latiner', lm: null, sprite: 'lm_latiner', mode: 'swatch', label: null, around: [56.1585, 10.2040, 230, 25, 1200, [0, 2, 4]] },
+  { id: 'uni', lm: null, sprite: 'lm_uni', mode: 'swatch', label: 'Aarhus Universitet', around: [56.1688, 10.2030, 420, 250, 12000, [8]] },
+  { id: 'aarhuso', lm: null, sprite: 'lm_aarhuso', mode: 'swatch', label: null, around: [56.1655, 10.2270, 330, 350, 20000, [2]] },
+  { id: 'kirker', lm: null, sprite: 'lm_kirke', mode: 'fit', label: null, name: /(kirke|Kirke)$/ },
+  { id: 'vorfrue', lm: null, sprite: 'lm_vorfrue', mode: 'fit', label: 'Vor Frue Kirke', near: [56.1580, 10.2050, 40, 700] },
+  { id: 'teater', lm: null, sprite: 'lm_teater', mode: 'fit', label: 'Aarhus Teater', name: /^Aarhus Teater$/ },
+  { id: 'ridehuset', lm: null, sprite: 'lm_ridehuset', mode: 'fit', label: 'Ridehuset', name: /^Ridehuset$/ },
+  { id: 'bruuns', lm: 'bruuns', sprite: 'lm_bruuns', mode: 'fit', label: 'Bruuns Galleri', name: /^Bruuns Galleri$/ },
+  { id: 'lighthouse', lm: null, sprite: 'lm_lighthouse', mode: 'fit', label: 'Lighthouse', name: /^Lighthouse$/ },
+  { id: 'vaeksthus', lm: null, sprite: 'lm_vaeksthus', mode: 'fit', label: 'Botanisk Have', name: /^Væksthusene$/ },
   { id: 'aros', lm: 'aros', sprite: 'lm_aros', mode: 'fit', label: 'ARoS', osmIds: ['w23568150'], name: /^ARoS Kunstmuseum$/, near: [56.1539, 10.1997, 60, 1500] },
   { id: 'dokk1', lm: 'dokk1', sprite: 'lm_dokk1', mode: 'fit', label: 'Dokk1', osmIds: ['w522107914'], name: /^Dokk1$/, near: [56.1535, 10.2141, 60, 3000] },
   { id: 'domkirke', lm: 'domkirke', sprite: 'lm_domkirke', mode: 'fit', label: 'Domkirken', osmIds: ['w254079854'], name: /Domkirke$/, near: [56.1569, 10.2105, 60, 1000] },
@@ -73,6 +84,7 @@ export const LANDMARK_BUILDINGS = [
 export const LANDMARK_OVERLAYS = [
   // Ceres Park stadium (OSM maps it only as an Atletion sports_centre area, no building) and the container cranes.
   { id: 'ceres', lm: 'ceres', sprite: 'lm_ceres', label: 'Ceres Park', at: [56.1331, 10.1928], wM: 150, hM: 100, rot: 0 },
+  { id: 'friheden', lm: 'friheden', sprite: 'lm_friheden', label: 'Tivoli Friheden', at: [56.1360, 10.1993], wM: 260, hM: 245, rot: 0, hideBuildings: true },
   { id: 'cranes', lm: 'containerhavn', sprite: 'lm_cranes', label: 'Container harbour', at: [56.1440, 10.2330], wM: 75, hM: 50, rot: 0, quay: true },
 ];
 

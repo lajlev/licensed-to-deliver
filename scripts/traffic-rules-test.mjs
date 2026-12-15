@@ -230,7 +230,10 @@ await clearLog();
 }
 // patrol speeding
 await ev(() => { if (window.T.target && !window.T.target.destroyed) window.T.g.ctx.removeVehicle(window.T.target); });
+// Ramming the parked van can start a hit-and-run hunt (police hunt, light or full); end it so the next step starts clean.
+await ev(() => { const P = window.T.g.systems.police; P.hitRun = null; window.__police?.clear(); });
 await clearLog(); await wait(9000);
+if (!(await ev(() => !!window.T.g.player.vehicle))) await giveCar();
 {
   const r = await ev(() => {
     const { g } = window.T; const v = g.player.vehicle; const tr = g.systems.traffic; const rules = g.systems.police.trafficRules;

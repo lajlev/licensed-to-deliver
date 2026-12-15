@@ -71,7 +71,7 @@ const drive = await page.evaluate(() => {
   return v ? { speedKmh: Math.round(v.speedMps * 3.6), health: Math.round(v.health), x: Math.round(v.x), y: Math.round(v.y) } : null;
 });
 await page.screenshot({ path: `${SHOTS}/4-driving.png` });
-const fps = await page.evaluate(() => Math.round(window.__game.loop.actualFps));
+const fps = await page.evaluate(() => Math.round((window.__capacityFps ? window.__capacityFps() : window.__game.loop.actualFps)));
 await page.keyboard.press('Escape');
 await wait(400);
 await page.screenshot({ path: `${SHOTS}/5-pause.png` });

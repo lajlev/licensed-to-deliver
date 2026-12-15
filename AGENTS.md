@@ -39,7 +39,7 @@ npm run fetch-map && npm run fetch-transport && npm run build-map   # re-downloa
 1. `npm run build` succeeds.
 2. `npm test` (quick check) passes, plus `npm run test:changed` for the area you touched. Run `npm run test:all` before a deploy. See **Testing** below. (`npm run check -- <url>` still runs the single smoke test against a server you started; use `npm run preview`, because the dev server hot-reloads on every edit, which breaks long scripted tests.)
 3. The feature works in a play test. For visual changes, take a screenshot and **look at it**.
-4. Headless fps stays at 80 or above (it's about 110–120 today), including a heat-5 pursuit with full traffic.
+4. Headless fps stays at 80 or above, including a heat-5 pursuit with full traffic. Tests judge the frame *cost* (`window.__capacityFps()` / `__frameWork()` from `scripts/test/lib/speed.mjs`), not the on-screen rate, because headless Chrome is paced to the display (a 60 Hz screen pins `loop.actualFps` at 60). Heat 5 costs about 5.6 ms a frame today (~178 fps).
 5. `ARCHITECTURE.md` and `README.md` are updated if you added events, state fields, controls or public APIs.
 
 ## Testing

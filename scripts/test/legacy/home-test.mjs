@@ -187,7 +187,7 @@ await press('Escape'); await wait(300);
 await press('Escape', 120); await wait(600);
 await page.screenshot({ path: `${SHOTS}/pause-overlay.png` });
 await press('Escape'); await wait(300);
-const fps = await ev(() => Math.round(window.__game.loop.actualFps));
+const fps = await ev(() => Math.round((window.__capacityFps ? window.__capacityFps() : window.__game.loop.actualFps)));
 console.log(JSON.stringify({ fps, errors, failed: results.filter((r) => !r.ok).map((r) => r.name) }, null, 2));
 await browser.close();
 process.exit(results.some((r) => !r.ok) || errors.some((e) => e.startsWith('[pageerror]') || e.startsWith('[error]')) ? 1 : 0);

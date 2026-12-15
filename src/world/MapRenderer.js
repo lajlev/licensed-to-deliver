@@ -45,7 +45,7 @@ const INDUSTRY = [0x8a8d91, 0x7c8085, 0x6f7e8a, 0x9a8a7a, 0x8f5a46, 0x5d6b78];
 const MIXED = [0xb5654a, 0xa65741, 0x9a5a48, 0x7d6a62, 0x6e7076, 0x8d5b4c, 0xc07a5a];
 const KIND_PAL = {
   1: [0x6fa597, 0x5f9488, 0x7aa89b],
-  8: [0xa65a46, 0xb9a57c, 0x9a9ca0, 0x8c4438],
+  8: [0xc9ab62, 0xbf9f58, 0xd2b676, 0xa65a46, 0x9a9ca0], // schools / university: yellow brick
   9: [0xd8d6d0, 0xc9ccd0, 0xbfc3c8],
   11: [0x7d7a78, 0x6e7076, 0x8d8a85, 0x9a5a48, 0x6a6258],
   12: [0xc9b48a, 0xb9a57c, 0xd2c09a],
@@ -103,6 +103,10 @@ export class MapRenderer {
     add('waterLines', m.waterLines, 1, (f) => f[0]);
     add('roads', m.roads, 3, (f) => f[1] / 2 + 3 * PX);
     add('buildings', m.buildings, 1, () => 12);
+    // footprints covered by an overlay sprite (the Friheden rides) are not drawn as roofs
+    const hide = new Set();
+    for (const o of m.landmarkOverlays || []) for (const bi of o.hide || []) hide.add(bi);
+    if (hide.size) this.idx.buildings = this.idx.buildings.map((l) => l.filter((i) => !hide.has(i)));
     // draw order for roads: footways first, then service..major
     const order = [5, 6, 4, 7, 3, 2, 1, 0];
     this.roadRank = (k) => order.indexOf(k);

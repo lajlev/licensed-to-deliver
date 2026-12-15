@@ -467,7 +467,7 @@ check('noDrivingBan off: 3 clips still start a ban', ban.sanityBanned === true, 
 // ---------------------------------------------------------------- 12. performance and errors
 await G(() => { const b = window.__game.scene.getScene('Game').ctx.systems.missions.board; b.startEvent('barRush'); });
 await wait(4000);
-const fps = await G(() => ({ fps: Math.round(window.__game.loop.actualFps), gigs: window.__game.scene.getScene('Game').ctx.systems.missions.board.gigs.length }));
+const fps = await G(() => ({ fps: Math.round((window.__capacityFps ? window.__capacityFps() : window.__game.loop.actualFps)), gigs: window.__game.scene.getScene('Game').ctx.systems.missions.board.gigs.length }));
 check('fps >= 80 with gigs, pins, an event and 3-4 active tasks', fps.fps >= 80, fps);
 check('no console errors', errors.length === 0, errors.slice(0, 5));
 console.log(`SUMMARY ${pass}/${pass + fail}`);

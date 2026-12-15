@@ -95,7 +95,7 @@ try {
       await T.wait(2500);
       const fines = T.log.filter((x) => x.e === 'economy:pay' && x.p.amount < 0).map((x) => x.p);
       const money = T.log.filter((x) => x.e === 'money:changed' && x.p.delta < 0).map((x) => x.p);
-      return { busted: T.count('player:busted'), fines, moneyDrops: money, money: st.money, heat: st.heat, resp: T.count('player:respawned'), bills: g.systems.economy.bills.list.length };
+      return { busted: T.count('player:busted'), fines, moneyDrops: money, money: st.money, heat: st.heat, resp: T.count('player:respawned'), bills: g.systems.economy.bills.list.length, billInfo: g.systems.economy.bills.list.map((b) => [b.amount, b.kind, b.label]) };
     });
     rec('busted: the fine is ONE bill (nothing charged instantly)', r.busted === 1 && r.fines.length === 0 && r.moneyDrops.length === 0 && r.bills === 1, JSON.stringify(r));
     await ctx.close();
@@ -155,7 +155,7 @@ try {
     const r = await E(page, () => { const g = window.__game.scene.getScene('Game'), st = g.ctx.state; return { money: st.money, charm: st.skills.charm, lq: st.lq, lvl: st.missions?.levels?.foodRush, sp: st.skillPoints, eco: !!st.economy, px: Math.round(st.player.x), cd: st.contactCooldowns.mette, mult: g.systems.economy.getMultiplier('charm') }; });
     rec('save -> reload -> state restored', r.money >= 4242 && r.charm === 2 && r.lvl === 2 && r.sp >= 3 && r.eco && r.mult > 1.1, JSON.stringify(r));
     // continue playing
-    const c = await E(page, async () => { const g = window.__game.scene.getScene('Game'); await window.__simSleep(1500); return { vehicles: g.vehicles.length, fps: Math.round(window.__game.loop.actualFps) }; });
+    const c = await E(page, async () => { const g = window.__game.scene.getScene('Game'); await window.__simSleep(1500); return { vehicles: g.vehicles.length, fps: Math.round(window.__capacityFps ? window.__capacityFps() : window.__game.loop.actualFps) }; });
     rec('continue after reload (world alive)', c.vehicles > 10, JSON.stringify(c));
     await ctx.close();
   }
@@ -249,7 +249,7 @@ try {
       await T.wait(7500);
       const log = T.log.slice(m0);
       const pays = log.filter((x) => x.e === 'economy:pay').map((x) => x.p);
-      return { mid, requested, duplicate, bills: bills.slice(count).map(({ kind, amount }) => ({ kind, amount })), end: v.state, health: v.health, destroyed: log.filter((x) => x.e === 'vehicle:destroyed').length, broken: log.filter((x) => x.e === 'vehicle:broken').length, towed: log.filter((x) => x.e === 'vehicle:towed').length, pays, money: st.money };
+      return { mid, requested, duplicate, bills: bills.slice(count).map(({ kind, amount }) => ({ kind, amount })), end: v.state, health: v.health, destroyed: log.filter((x) => x.e === 'vehicle:destroyed').length, broken: log.filter((x) => x.e === 'vehicle:broken' && x.p?.mine === true).length, towed: log.filter((x) => x.e === 'vehicle:towed').length, pays, money: st.money };
     });
     rec('mayhem off: collision disables car, SOS tows it and bills once', bd.mid.state === 'broken' && !bd.mid.drivable && bd.mid.bills === 0 && bd.requested && !bd.duplicate && bd.end === 'ok' && bd.health > 0 && bd.destroyed === 0 && bd.broken === 1 && bd.towed === 1 && bd.pays.length === 0 && bd.money === 1000 && bd.bills.length === 1 && bd.bills[0].kind === 'tow' && bd.bills[0].amount === 300, JSON.stringify(bd));
     await ctx.close();
@@ -281,10 +281,13 @@ try {
       g.systems.traffic.setDensity?.(1.5);
       g.systems.police.addHeat(5.5, 'test');
       const fr = []; const t0 = performance.now(); let last = t0, n = 0;
+      window.__resetFrameWork?.();
       v.input.throttle = 1;
       await new Promise((res) => { const f = (t) => { n++; fr.push(t - last); last = t; if (t - t0 < 12000) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
       const avg = 1000 / (fr.reduce((a, b) => a + b, 0) / fr.length); const sorted = fr.slice(5).sort((a, b) => b - a);
-      return { avgFps: Math.round(avg), p1LowFps: Math.round(1000 / sorted[Math.floor(sorted.length * 0.01)]), vehicles: g.vehicles.length, police: g.vehicles.filter((q) => q.driver === 'police').length, level: g.systems.police.getLevel(), actual: Math.round(window.__game.loop.actualFps) };
+      // rAF is paced to the display (60 Hz screens pin it at 60), so judge the frame cost instead (scripts/test/lib/speed.mjs).
+      const w = window.__frameWork?.();
+      return { avgFps: w ? w.fps : Math.round(avg), p1LowFps: w ? w.p1LowFps : Math.round(1000 / sorted[Math.floor(sorted.length * 0.01)]), workMs: w && +w.avgMs.toFixed(2), rafFps: Math.round(avg), vehicles: g.vehicles.length, police: g.vehicles.filter((q) => q.driver === 'police').length, level: g.systems.police.getLevel(), actual: Math.round(window.__game.loop.actualFps) };
     });
     await shot(page, '09-heat5-driving');
     // Measure the whole chase, including a possible bust. The roadside suite samples during live heat-5 pursuit.

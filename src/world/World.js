@@ -349,12 +349,14 @@ export class World {
   _buildLandmarkIndex() {
     const m = this.map, list = [];
     for (const [id, L] of Object.entries(m.landmarkBuildings || {})) {
-      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      if (!L.label) continue; // neighbourhood swatches and generic types (churches) have no name label
+      // one entry per footprint, so district-sized groups (Den Gamle By, the university) do not label their whole bounding box
       for (const bi of L.bi) {
+        let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
         const b = m.buildings[bi];
         for (let k = 1; k < b.length; k += 2) { x0 = Math.min(x0, b[k]); x1 = Math.max(x1, b[k]); y0 = Math.min(y0, b[k + 1]); y1 = Math.max(y1, b[k + 1]); }
+        list.push({ id, name: L.label, x0, y0, x1, y1 });
       }
-      list.push({ id, name: L.label, x0, y0, x1, y1 });
     }
     for (const o of m.landmarkOverlays || []) list.push({ id: o.id, name: o.label, x0: o.x - o.w / 2, y0: o.y - o.h / 2, x1: o.x + o.w / 2, y1: o.y + o.h / 2 });
     this._lmList = list;

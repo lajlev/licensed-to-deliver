@@ -108,7 +108,7 @@ for (let i = 0; i < 12; i++) {
   await moveBus(st.x, st.y); await wait(3600);
 }
 note('bus end', await G(() => { const g = window.__game.scene.getScene('Game'); return { job: !!g.ctx.state.job, money: g.ctx.state.money, bus: g.ctx.state.jobs.bus, shift: !!g.ctx.systems.missions.careers.bus.shift }; }));
-note('fps', await G(() => Math.round(window.__game.loop.actualFps)));
+note('fps', await G(() => Math.round((window.__capacityFps ? window.__capacityFps() : window.__game.loop.actualFps))));
 await browser.close();
 console.log(JSON.stringify({ errors }, null, 1));
 const L = Object.fromEntries(log);

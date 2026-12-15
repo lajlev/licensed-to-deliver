@@ -239,7 +239,7 @@ check('bus: stops served on time', !!busMid && busMid.served >= 2, busMid);
 // fps with full traffic, lights and a running bus shift
 await G(() => { window.__game.scene.getScene('Game').systems.traffic.density = 1; });
 await page.keyboard.down('w'); await wait(5000);
-const fps = await G(() => Math.round(window.__game.loop.actualFps));
+const fps = await G(() => Math.round((window.__capacityFps ? window.__capacityFps() : window.__game.loop.actualFps)));
 await page.keyboard.up('w');
 check('fps >= 80 with full traffic, lights and a bus shift', fps >= 80, fps);
 const m2 = (await state()).money;
@@ -248,7 +248,7 @@ await wait(600);
 const busEnd = await G(() => ({ shift: !!window.__game.scene.getScene('Game').ctx.systems.missions.careers.bus.shift, stops: window.__game.scene.getScene('Game').ctx.state.jobs.bus.stops }));
 check('bus: shift ended, stops recorded', !busEnd.shift && busEnd.stops >= 2, { ...busEnd, moneyDelta: (await state()).money - m2 });
 
-const crime = await G(() => { const g = window.__game.scene.getScene('Game'); return { heat: g.ctx.state.heat, stolen: g.ctx.state.stats.stolen }; });
+const crime = await G(() => { const g = window.__game.scene.getScene('Game'); return { heat: g.ctx.state.heat, stolen: g.ctx.state.stats.stolen, log: window.__police?.state().log }; });
 check('no heat, no thefts in the whole run', crime.heat === 0 && crime.stolen === 0, crime);
 check('no console errors', errors.length === 0, errors);
 await browser.close();

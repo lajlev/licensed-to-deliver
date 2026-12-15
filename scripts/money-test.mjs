@@ -406,7 +406,7 @@ const reB = await B.G(() => { const c = window.__game.scene.getScene('Game').ctx
 check('save/reload: bets (open + settled), stats and the gambling option survive', savedB.bets >= 4 && reB.bets === savedB.bets && reB.open === savedB.open && reB.opt === true && savedB.stats.plays > 0, { savedB, reB });
 // fps with the pins and the overlay closed
 await B.wait(3000);
-const fps = await B.G(() => window.__game.loop.actualFps);
+const fps = await B.G(() => (window.__capacityFps ? window.__capacityFps() : window.__game.loop.actualFps));
 console.log('fps', Math.round(fps));
 check('fps stays >= 80 headless with gambling pins', fps >= 80, Math.round(fps));
 await pageB.close();
