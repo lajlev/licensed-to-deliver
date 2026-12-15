@@ -101,6 +101,11 @@ const RUN = async ({ spec, shots }) => {
     return [bs, bl];
   };
   // ---- put the actor at the start
+  // The drive is flat out through city streets: speed cameras / patrols clip the licence and a ban makes tryEnter refuse
+  // ("Licence suspended"), so the next route would start with the player on foot and never move. Keep the licence clean.
+  g.ctx.state.options.noDrivingBan = true; g.ctx.state.licence.clips = 0; g.ctx.state.licence.banLeft = 0;
+  for (const v of window.__passVeh || []) g.removeVehicle(v); // test cars of earlier routes / attempts: not obstacles
+  window.__passVeh = [];
   if (player.vehicle) player.exitVehicle();
   const a0 = Math.atan2(pts[1][1] - pts[0][1], pts[1][0] - pts[0][0]);
   player.x = pts[0][0]; player.y = pts[0][1];
@@ -108,9 +113,12 @@ const RUN = async ({ spec, shots }) => {
   if (spec.mode !== 'walk') {
     vehicle = g.spawnVehicle(spec.mode, pts[0][0], pts[0][1], { angle: a0, owned: true });
     player.tryEnter([vehicle]);
+    window.__passVeh.push(vehicle);
   }
   const actor = () => player.vehicle || player;
+  const init = { entered: player.vehicle === vehicle, vx: vehicle && Math.round(vehicle.x), vy: vehicle && Math.round(vehicle.y), bld: world.isBuilding(pts[0][0], pts[0][1]), dead: player.dead, hp: player.health };
   await sleepSim(1.5); // let chunks bake
+  init.after = { entered: player.vehicle === vehicle, px: Math.round(player.x), py: Math.round(player.y), vx: vehicle && Math.round(vehicle.x), vy: vehicle && Math.round(vehicle.y), vst: vehicle && vehicle.state, dead: player.dead, inVeh: !!player.vehicle };
   const ovIds = () => [...mapRenderer.ovl.values()];
   const keys = player.keys;
   const setKeys = (u, d, l, r) => { keys.up.isDown = u; keys.up2.isDown = u; keys.down.isDown = d; keys.down2.isDown = d; keys.left.isDown = l; keys.left2.isDown = l; keys.right.isDown = r; keys.right2.isDown = r; };
@@ -184,12 +192,14 @@ const RUN = async ({ spec, shots }) => {
   // ---- AI traffic: count AI cars that drive through the passage end to end while the player waits beside it
   let traffic = null;
   if (spec.traffic !== undefined && passObj) {
-    if (player.vehicle) player.exitVehicle();
+    // the test car must not stay parked in the road: the roof check above left it in the middle of the deck (the lane Nylandsveien
+    // traffic uses), so AI cars queued behind it and the 120 s window counted 0 to 4 traversals depending on how they got round it
+    if (vehicle) g.removeVehicle(vehicle); else if (player.vehicle) player.exitVehicle();
     const p = passObj.pts, A = [p[0], p[1]], B = [p[p.length - 2], p[p.length - 1]], hw = passObj.hw, Lab = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / Lab, uy = (B[1] - A[1]) / Lab;
     player.x = A[0] + (B[0] - A[0]) * 0.5 + 90; player.y = A[1] + (B[1] - A[1]) * 0.5; // beside the middle, not inside the building
     for (let r = 0; r < 12 && world.isBuilding(player.x, player.y); r++) { player.x = A[0] - 60 * r * Math.sign(B[0] - A[0] || 1); player.y = A[1]; }
     let trav = 0, stuck = 0, inside = new Set(), maxStall = 0;
-    const seen = new Set(), stuckIds = new Set();
+    const seen = new Set(), stuckIds = new Set(), stuckInfo = [];
     const orig2 = player.update.bind(player);
     player.update = (dt, veh) => {
       orig2(dt, veh);
@@ -197,14 +207,14 @@ const RUN = async ({ spec, shots }) => {
         if (v.driver !== 'ai' || v === vehicle || /bike/.test(v.type)) continue; // AI cyclists wobble in narrow footway corridors: not counted
         const ax = v.x - A[0], ay = v.y - A[1], sa = (ax * ux + ay * uy), lat = Math.abs(ax * uy - ay * ux);
         if (lat < hw + 60) { if (sa < -30) { if (v.__z === 2) { trav++; seen.add(v); } v.__z = 1; } else if (sa > Lab + 30) { if (v.__z === 1) { trav++; seen.add(v); } v.__z = 2; } }
-        if (v.ai && v.ai.stuckCount > 0 && world._distToPassage(passObj, v.x, v.y) < hw + 20 && !stuckIds.has(v)) { stuckIds.add(v); stuck++; }
+        if (v.ai && v.ai.stuckCount > 0 && world._distToPassage(passObj, v.x, v.y) < hw + 20 && !stuckIds.has(v)) { stuckIds.add(v); stuck++; stuckInfo.push({ t: +(window.__sim.simSeconds).toFixed(0), x: Math.round(v.x), y: Math.round(v.y), type: v.type, sc: v.ai.stuckCount, bl: Math.round(v.ai.blockT), rv: Math.round(v.ai.reverseT), blk: v.ai.blocker ?? null, spd: Math.round(v.forwardSpeed / 8), hp: v.hp }); }
         if (v.ai && v.ai.dead && world._distToPassage(passObj, v.x, v.y) < hw + 20 && !stuckIds.has(v)) { stuckIds.add(v); stuck++; }
       }
     };
     const t0 = window.__sim.simSeconds;
     await sleepSim(spec.trafficSec || 120);
     player.update = origUpdate;
-    traffic = { simSeconds: +(window.__sim.simSeconds - t0).toFixed(0), traversals: trav, uniqueCars: seen.size, stuckCars: stuck, aiCars: g.vehicles.filter((v) => v.driver === 'ai').length };
+    traffic = { simSeconds: +(window.__sim.simSeconds - t0).toFixed(0), traversals: trav, uniqueCars: seen.size, stuckCars: stuck, aiCars: g.vehicles.filter((v) => v.driver === 'ai').length, stuckInfo };
     for (const v of g.vehicles) delete v.__z;
   }
   // step out to open ground nearby (the route may end inside a long tunnel) and wait for the fade back in
@@ -224,7 +234,7 @@ const RUN = async ({ spec, shots }) => {
   window.__setTimeScale?.(sc0);
   const simTaken = window.__sim.simSeconds - sim0;
   player.update = origUpdate;
-  return { info, total: Math.round(total), reached, sEnd: Math.round(sEnd), latEnd: Math.round(latEnd), maxLat: Math.round(log.maxLat), inBuilding: log.inBuilding, stepOut: !!spot, stall: +log.maxAlongStall.toFixed(2), stallAt: log.stallAt, simTaken: +simTaken.toFixed(1), coveredShare: +(log.covered / Math.max(1, log.steps)).toFixed(2), minAlpha: +log.minAlpha.toFixed(2), minAlphaKinds: log.minAlphaKinds, maxTint: +log.maxTint.toFixed(2), alphaAfter: +alphaAfter.toFixed(2), fps, roofPx, traffic, vehicleHp: vehicle ? vehicle.hp ?? null : null, mid: shotMid, start: pts[0], end: pts[pts.length - 1] };
+  return { init, entered: spec.mode === 'walk' || init.entered, info, total: Math.round(total), reached, sEnd: Math.round(sEnd), latEnd: Math.round(latEnd), maxLat: Math.round(log.maxLat), inBuilding: log.inBuilding, stepOut: !!spot, stall: +log.maxAlongStall.toFixed(2), stallAt: log.stallAt, simTaken: +simTaken.toFixed(1), coveredShare: +(log.covered / Math.max(1, log.steps)).toFixed(2), minAlpha: +log.minAlpha.toFixed(2), minAlphaKinds: log.minAlphaKinds, maxTint: +log.maxTint.toFixed(2), alphaAfter: +alphaAfter.toFixed(2), fps, roofPx, traffic, vehicleHp: vehicle ? vehicle.hp ?? null : null, mid: shotMid, start: pts[0], end: pts[pts.length - 1] };
 };
 
 async function runCity(city, routes) {
@@ -258,6 +268,7 @@ async function runCity(city, routes) {
     }
     console.log(`  ${spec.id}: ${spec.note}\n    ${JSON.stringify(res)}`);
     const walk = spec.mode === 'walk';
+    check(`${prefix}: player is in the vehicle at the start`, res.entered, res.init);
     check(`${prefix}: reaches the far side`, res.reached && res.sEnd > res.total - 6, { sEnd: res.sEnd, total: res.total });
     check(`${prefix}: no collision stop`, res.stall < 3, { stall: res.stall });
     check(`${prefix}: never inside solid building`, res.inBuilding === 0, { steps: res.inBuilding });
