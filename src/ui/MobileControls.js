@@ -164,7 +164,7 @@ export function installMobileControls(game) {
     ] : [['Enter', 'Confirm'], ['Escape', 'Back']];
     const more = playing ? [
       ['j', 'Jobs'], ['m', 'Map'], ['p', 'Pause'], ['Tab', 'Task', 'Track next task'],
-      ['y', 'Accept'], ['n', 'Decline'], ['h', 'Horn'],
+      ['y', 'Accept'], ['n', 'Decline'], ['h', 'Horn'], ['f', 'Find car'],
       ['b', 'Shop'], ['k', 'Skills'], ['r', 'Radio'], ['t', 'Station'], ['v', 'Mute'],
     ] : active === 'JobApp' ? [
       ['x', 'Abandon'], ['d', 'Decline'], ['a', 'Pay all'], ['+', 'Stake +'], ['-', 'Stake −'],

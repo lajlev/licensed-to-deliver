@@ -42,6 +42,7 @@ export const TASK_TYPES = {
   bus: { label: 'Bus', color: 0xc9d1e0, css: '#C9D1E0' },
   event: { label: 'City event', color: 0xe05cff, css: '#E05CFF' },
   challenge: { label: 'Challenge', color: 0xff6a2b, css: '#FF6A2B' },
+  vehicle: { label: 'Your vehicle', color: 0x4dd0ff, css: '#4DD0FF' },
   mission: { label: 'Contact job', color: 0xf2b134, css: '#F2B134' },
 };
 

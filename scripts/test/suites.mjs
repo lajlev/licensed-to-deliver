@@ -61,7 +61,7 @@ export const suites = [
   { name: 'oslo', file: 'scripts/oslo-test.mjs', server: true, args: ['{url}'], tags: ['full', 'realistic', 'city'], covers: [...CORE, ...MISSIONS, ...ECON, ...UI, 'src/data/**', 'scripts/landmarks-oslo.mjs', 'public/maps/oslo.json'], maxScale: 10, timeoutMs: 240000 },
 
   // ---- passages and tunnels: walk / ride / drive through gateways under buildings and tunnels in both cities (screenshots to screenshots/passages)
-  { name: 'passages', file: 'scripts/passage-test.mjs', server: true, tags: ['full', 'realistic', 'city'], covers: ['src/world/World.js', 'src/world/MapRenderer.js', 'src/scenes/GameScene.js', 'scripts/build-map.mjs', 'scripts/passage-test.mjs', 'public/maps/**'], maxScale: 10, timeoutMs: 420000 },
+  { name: 'passages', file: 'scripts/passage-test.mjs', server: true, tags: ['full', 'realistic', 'city'], covers: ['src/world/World.js', 'src/world/MapRenderer.js', 'src/scenes/GameScene.js', 'scripts/build-map.mjs', 'scripts/passage-test.mjs', 'scripts/audit-passages.mjs', 'public/maps/**'], maxScale: 4, timeoutMs: 600000 }, // maxScale 4: the roof fade runs in real time, so a 34 m drive-through at x10 is over before the roof has faded
 
   // ---- new (money agent)
   { name: 'money', file: 'scripts/money-test.mjs', server: true, tags: ['full', 'realistic', 'economy'], covers: ['src/systems/gambling/**', 'src/scenes/GamblingScene.js', ...ECON, 'src/core/options.js', 'src/scenes/NewGameScene.js', 'src/scenes/HUDScene.js', 'src/scenes/JobAppScene.js', 'src/systems/PoliceSystem.js'], maxScale: 10, timeoutMs: 240000 },

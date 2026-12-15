@@ -209,7 +209,9 @@ async function camPass(c) {
 }
 async function camPass1(c) {
   await ensureCar();
-  await A.G(() => { window.__ev.tickets.length = 0; window.__ev.pagers.length = 0; });
+  // This checks the camera. A traffic patrol that sees the extreme speed first correctly starts a pull-over instead of
+  // a camera ticket, so take the patrol out of the flow for the pass (it respawns 35-80 s later).
+  await A.G(() => { window.__ev.tickets.length = 0; window.__ev.pagers.length = 0; const g = window.__game.scene.getScene('Game'); for (const pc of [...g.systems.police.trafficRules.patrolCars()]) g.ctx.removeVehicle(pc); g.systems.police.stop?.cancel?.(); });
   await place(c.x - Math.cos(c.a) * 60 * 8, c.y - Math.sin(c.a) * 60 * 8, c.a, 18); await A.wait(600);
   await pageA.keyboard.down('w');
   // 4.3 simulated seconds (24 x 180 ms at x1); loop on game time because each round trip costs real time (several sim seconds at x10)

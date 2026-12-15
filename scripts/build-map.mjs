@@ -116,6 +116,20 @@ function outerRings(el) {
   return [];
 }
 
+function innerRings(el) {
+  if (el.type !== 'relation') return [];
+  const inners = (el.members || []).filter((m) => m.type === 'way' && m.role === 'inner' && m.geometry)
+    .map((m) => m.geometry.filter(Boolean).map((g) => proj(g.lat, g.lon)));
+  return assembleRings(inners).filter((r) => r.length >= 4);
+}
+const pointInPoly = (pts, x, y) => {
+  let r = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) r = !r;
+  }
+  return r;
+};
 
 // ---------- building meta ----------
 // packed int: kind (4 bits) | min(levels,63) << 4 | roofShape (4 bits) << 10
@@ -184,6 +198,7 @@ const buildings = [];
 const buildingIds = []; // parallel to buildings: 'w123' / 'r456'
 const buildingMeta = []; // parallel: packed ints, see packMeta()
 const buildingNames = []; // parallel: OSM name or ''
+const courtyards = []; // [buildingIdx, x0,y0,...]: inner rings of building multipolygons (open ground inside a footprint)
 const buildingColours = {}; // building index -> roof RGB int (from roof:colour)
 const bikeWays = [];
 const bikeLanes = []; // [type, x0,y0,...] type 0 separate cycleway, 1 track, 2 lane, 3 shared lane/busway
@@ -213,8 +228,9 @@ for (const el of raw.elements) {
     const isTunnel = !isBridge && !isPassage && (t.tunnel === 'yes' || t.tunnel === 'covered' || t.tunnel === 'culvert');
     const flags = (isBridge ? 1 : 0) | (isTunnel ? 2 : 0) | (isPassage ? 4 : 0);
     // roads that may run under a building: tunnels, passages, covered=yes, layer<0 (low overlap threshold in the crossing detection)
-    const tagged = isTunnel || isPassage || t.covered === 'yes' || (parseFloat(t.layer) < 0 && !isBridge);
-    roads.push({ k: ROAD_KINDS.indexOf(kind), w: Math.round(width * SCALE), f: flags, name: t.name || '', pts, tagged, indoor: !!t.indoor && t.indoor !== 'no', id: el.id });
+    const indoor = !!t.indoor && t.indoor !== 'no';
+    const tagged = isTunnel || isPassage || t.covered === 'yes' || (parseFloat(t.layer) < 0 && !isBridge) || indoor || t.location === 'underground';
+    roads.push({ k: ROAD_KINDS.indexOf(kind), w: Math.round(width * SCALE), f: flags, name: t.name || '', pts, tagged, indoor, id: el.id });
     {
       // cycle infrastructure: separate cycleways and cycleway=* tags on roads
       const cyc = [t.cycleway, t['cycleway:left'], t['cycleway:right'], t['cycleway:both']].filter((v) => v && v !== 'no' && v !== 'none' && v !== 'separate');
@@ -243,6 +259,7 @@ for (const el of raw.elements) {
     continue;
   }
   if (t.building && t.building !== 'no' && t.building !== 'roof' && t.location !== 'underground') {
+    const inner = innerRings(el);
     for (const ring of outerRings(el)) {
       if (!inWorld(ring, 0)) continue;
       const s = dp(ring, 0.3 * SCALE);
@@ -253,6 +270,12 @@ for (const el of raw.elements) {
       else if (t.building === 'industrial' || t.building === 'warehouse' || t.building === 'commercial' || t.building === 'retail') cls = 3;
       const bi = buildings.length;
       buildings.push([cls, ...flat(s.slice(0, -1))]);
+      for (const h of inner) {
+        const c = centroid(h);
+        if (!pointInPoly(ring, c[0], c[1])) continue;
+        const hs = dp(h, 0.3 * SCALE);
+        if (hs.length >= 4 && polyArea(hs) >= 8 * SCALE * SCALE) courtyards.push([bi, ...flat(hs.slice(0, -1))]);
+      }
       buildingIds.push((el.type === 'way' ? 'w' : 'r') + el.id);
       buildingNames.push(t.name || '');
       buildingMeta.push(packMeta(t));
@@ -306,6 +329,7 @@ for (const el of raw.elements) {
 // building_passage, covered=yes or layer<0 count with a single sample inside; untagged roads need >= 4 samples (6 m) that are
 // at least 1.25 m inside the footprint, so a centreline that merely grazes a corner does not open a hole.
 const passages = [];
+const passageFlags = []; // parallel to passages: 1 = deck (a bridge road that runs over a footprint: open ground, roof cut out, no fade)
 {
   const BC = 512;
   const bGrid = new Map();
@@ -341,19 +365,22 @@ const passages = [];
     }
     return best;
   };
+  const courtOf = new Map(); // building idx -> courtyard rings (same layout as buildings: [cls, x,y,...] with a dummy cls)
+  for (const c of courtyards) { if (!courtOf.has(c[0])) courtOf.set(c[0], []); courtOf.get(c[0]).push(c.slice(0)); }
   const buildingAt = (x, y, minDepth) => {
     for (const i of bGrid.get(Math.floor(x / BC) * 100000 + Math.floor(y / BC)) || []) {
       const q = bBox[i];
       if (x < q[0] || x > q[2] || y < q[1] || y > q[3]) continue;
-      if (inRing(buildings[i], x, y) && (minDepth <= 0 || edgeDist(buildings[i], x, y) >= minDepth)) return i;
+      if (inRing(buildings[i], x, y) && (minDepth <= 0 || edgeDist(buildings[i], x, y) >= minDepth) && !(courtOf.get(i) || []).some((h) => inRing(h, x, y))) return i;
     }
     return -1;
   };
   const STEP = 1.5 * SCALE;
   const tagCount = { n: 0 }, implicitCount = { n: 0 };
   for (const r of roads) {
-    if (r.indoor || (r.f & 1)) continue; // indoor corridors stay solid; bridges pass over buildings
-    const minDepth = r.tagged ? 0 : 1.25 * SCALE, minRun = r.tagged ? 1 : 4;
+    const deck = !!(r.f & 1); // bridges: a road deck above a footprint (the building stands under the bridge, e.g. a bus terminal under Nylandsveien)
+    if (deck && r.k > 3 && r.k !== 7) continue; // only road decks; footbridges over buildings are rare and stay as they are
+    const minDepth = r.tagged ? 0 : 1.25 * SCALE, minRun = deck ? 8 : r.tagged ? 1 : 4;
     const samples = []; // [x, y, building]
     for (let s = 0; s + 1 < r.pts.length; s++) {
       const [ax, ay] = r.pts[s], [bx, by] = r.pts[s + 1];
@@ -370,11 +397,13 @@ const passages = [];
         const seg = samples.slice(Math.max(0, i - 1), Math.min(samples.length, j + 2)).map((p) => [p[0], p[1]]);
         const pts = dp(seg, 3);
         passages.push([r.w, samples[i][2], ...flat(pts)]);
+        passageFlags.push(deck ? 1 : 0);
         (r.tagged ? tagCount : implicitCount).n++;
       }
       i = j + 1;
     }
   }
+  console.log(`courtyards (building multipolygon holes): ${courtyards.length}`);
   const tg = tagCount.n;
   console.log(`passages: ${passages.length} through ${new Set(passages.map((p) => p[1])).size} buildings (${tg} tagged ways, ${passages.length - tg} untagged crossings)`);
   console.log(`tunnel ways: ${roads.filter((r) => r.f & 2).length}, building_passage ways: ${roads.filter((r) => r.f & 4).length}`);
@@ -902,6 +931,8 @@ const out = {
   roads: roads.map((r) => [r.k, r.w, r.f, ...flat(dp(r.pts, 0.4 * SCALE))]),
   buildings,
   passages,
+  passageFlags,
+  courtyards,
   buildingMeta,
   buildingColours,
   buildingNames: Object.fromEntries(buildingNames.map((n, i) => [i, n]).filter((e) => e[1])),

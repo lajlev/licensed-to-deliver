@@ -137,6 +137,7 @@ export class HUDScene extends Phaser.Scene {
     // --- waypoint arrow at screen edge
     this.wpG = this.add.graphics();
     this.wpText = txt(sc, 0, 0, '', { head: true, size: 14, ox: 0.5, oy: 0.5, stroke: S.ink, strokeThickness: 4 });
+    this.wpText2 = txt(sc, 0, 0, '', { head: true, size: 14, ox: 0.5, oy: 0.5, stroke: S.ink, strokeThickness: 4 });
 
     // --- money delta popup pool
     this.deltaPool = [];
@@ -821,6 +822,19 @@ export class HUDScene extends Phaser.Scene {
       rScale: mm.scale, time, s: 1, inside: (x, y) => inside(x, y, 3),
       clampR: (x, y, r) => Math.min(r, x - x0 - 2, x0 + S_ - x - 2, y - y0 - 2, y0 + S_ - y - 2),
     });
+    // your vehicle (recovered, replacement or "find my vehicle"): blue car pin
+    const gv = sys.roadside?.guidePoint?.();
+    if (gv) {
+      let x = px(gv.x), y = py(gv.y);
+      const pulse = 4 + 1.5 * Math.sin(time / 220);
+      if (inside(x, y, 8)) {
+        d.lineStyle(2, taskColor('vehicle'), 0.9).strokeCircle(x, y, pulse + 4);
+        drawTaskIcon(d, 'vehicle', x, y, 4.2);
+      } else {
+        x = Phaser.Math.Clamp(x, x0 + 10, x0 + S_ - 10); y = Phaser.Math.Clamp(y, y0 + 10, y0 + S_ - 10);
+        this._tri(d, x, y, Math.atan2(y - (y0 + S_ / 2), x - (x0 + S_ / 2)), 8, taskColor('vehicle'));
+      }
+    }
     // target
     const tp = sys.missions?.targetPoint?.();
     if (tp) {
@@ -849,10 +863,18 @@ export class HUDScene extends Phaser.Scene {
   }
 
   _waypoint(g, sys, p, time) {
-    const gfx = this.wpG.clear();
-    const tp = sys.missions?.targetPoint?.();
+    this.wpG.clear();
     this.wpText.setVisible(false);
-    if (!tp || p.dead) return;
+    this.wpText2.setVisible(false);
+    if (p.dead) return;
+    this._arrow(g, sys.missions?.targetPoint?.(), p, time, C.orange, this.wpText);
+    const gv = sys.roadside?.guidePoint?.();
+    if (gv) this._arrow(g, gv, p, time, taskColor('vehicle'), this.wpText2, 'Car');
+  }
+
+  _arrow(g, tp, p, time, color, label, name) {
+    const gfx = this.wpG;
+    if (!tp) return;
     const cam = g.cameras.main, wv = cam.worldView;
     const sx = (tp.x - wv.x) * cam.zoom, sy = (tp.y - wv.y) * cam.zoom;
     const m = 54;
@@ -874,9 +896,9 @@ export class HUDScene extends Phaser.Scene {
     const pt = (a, rr) => ({ x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr });
     const pts = [pt(ang, r), pt(ang + 2.4, r * 0.95), pt(ang + Math.PI, r * 0.35), pt(ang - 2.4, r * 0.95)];
     gfx.fillStyle(C.ink, 0.35).fillCircle(x, y, r + 6);
-    gfx.fillStyle(C.orange, 1).fillPoints(pts, true).lineStyle(3, C.ink, 1).strokePoints(pts, true);
+    gfx.fillStyle(color, 1).fillPoints(pts, true).lineStyle(3, C.ink, 1).strokePoints(pts, true);
     const d = Math.hypot(tp.x - p.px, tp.y - p.py) / PX;
-    this.wpText.setText(d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`).setVisible(true)
+    label.setText(`${name ? `${name} ` : ''}${d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d)} m`}`).setVisible(true)
       .setPosition(x - Math.cos(ang) * 38, y - Math.sin(ang) * 38);
   }
 }

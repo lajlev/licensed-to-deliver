@@ -2,6 +2,9 @@
 // Checks per route: no collision stop, the actor ends on the far side, stays in the corridor, the covering roof / tunnel
 // cover fades to see-through while the actor is under it and back to opaque afterwards; the rest of the building stays solid;
 // frame cost stays >= 80 fps. Screenshots (outside / under / exit) go to SHOTS_DIR (default screenshots/passages).
+// Large structures (Oslo): the user case is Galleri Oslo (bus terminal), where Nylandsveien runs as a bridge deck over the footprint:
+// the road must be drivable, the roof cut out above it (roofPx alpha 0, solid roof elsewhere) and AI traffic must pass through.
+// `traffic: N` routes (N = minimum traversals; 0 = informational) also count AI cars that traverse the passage (end to end) while the player waits beside it.
 // Usage: node scripts/passage-test.mjs <url>
 import { openGame, env } from './test/lib/game.mjs';
 
@@ -18,6 +21,9 @@ const ROUTES = {
   ],
   oslo: [
     { id: 'walk-oslo-passage', seed: [17936, 21316], via: 'passage', minLen: 120, mode: 'walk', note: 'long passage through a block' },
+    { id: 'car-galleri-deck', seed: [20320, 21360], via: 'passage', deck: true, graph: true, minLen: 140, mode: 'smallcar', traffic: 2, shot: 0.45, note: 'USER CASE: Nylandsveien deck over Galleri Oslo (bus terminal, 3100 px wide footprint): road under/over the building, roof cut out' },
+    { id: 'car-galleri-gate', seed: [21717, 21900], via: 'passage', deck: false, minLen: 200, mode: 'smallcar', traffic: 0, shot: 0.5, note: 'wide drive-through under Galleri Oslo (tiled roof, fades)' },
+    { id: 'walk-oslo-s', seed: [18850, 21860], via: 'passage', deck: false, minLen: 500, mode: 'walk', shot: 0.6, note: 'Oslo S station hall (210 m footprint, was opaque)' },
     { id: 'car-festningstunnelen', seed: [13008, 26066], via: 'tunnel', maxLen: 600, mode: 'smallcar', note: 'Festningstunnelen (road tunnel under Akershus and the city)' },
   ],
 };
@@ -27,28 +33,38 @@ const RUN = async ({ spec, shots }) => {
   const g = window.__game.scene.getScene('Game'), { world, player, mapRenderer } = g, map = world.map;
   const sleepSim = (sec) => new Promise((res) => { const t0 = window.__sim.simSeconds; const tick = () => (window.__sim.simSeconds - t0 >= sec ? res() : setTimeout(tick, 15)); tick(); });
   // ---- route polyline
-  let pts = [], info = {};
+  let pts = [], info = {}, passObj = null;
   if (spec.via === 'passage') {
     let best = null, bd = Infinity;
     world.passages.forEach((o, i) => {
       const p = o.pts; let L = 0;
       for (let k = 0; k + 3 < p.length; k += 2) L += Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]);
       if (L < spec.minLen) return;
+      if (spec.deck !== undefined && !!o.deck !== spec.deck) return;
       const d = Math.hypot((p[0] + p[p.length - 2]) / 2 - spec.seed[0], (p[1] + p[p.length - 1]) / 2 - spec.seed[1]);
       if (d < bd) { bd = d; best = { o, i, L }; }
     });
-    const p = best.o.pts;
+    const p = best.o.pts; passObj = best.o;
     for (let k = 0; k < p.length; k += 2) pts.push([p[k], p[k + 1]]);
     // extend 70 px beyond both ends along the end tangents
-    const ext = (a, b) => { const dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy) || 1; return [a[0] + (dx / l) * 70, a[1] + (dy / l) * 70]; };
-    pts.unshift(ext(pts[0], pts[1])); pts.push(ext(pts[pts.length - 1], pts[pts.length - 2]));
-    info = { passage: best.i, building: best.o.bi, hw: best.o.hw, lengthM: Math.round(best.L / 8), dist: Math.round(bd) };
+    const ext = (a, b, n = 70) => { const dx = a[0] - b[0], dy = a[1] - b[1], l = Math.hypot(dx, dy) || 1; return [a[0] + (dx / l) * n, a[1] + (dy / l) * n]; };
+    if (spec.graph) {
+      // follow the real road: drive-graph path from 260 px before to 260 px after the passage (A*)
+      const dg = world.drive, e0 = ext(pts[0], pts[1], 260), e1 = ext(pts[pts.length - 1], pts[pts.length - 2], 260);
+      const na = dg.nearest(e0[0], e0[1], 400), nb = dg.nearest(e1[0], e1[1], 400);
+      const path = na >= 0 && nb >= 0 ? dg.path(na, nb) : null;
+      if (path && path.length > 1) { pts = path.map((i) => [dg.x[i], dg.y[i]]); info.graphNodes = path.length; }
+    }
+    if (!info.graphNodes) { pts.unshift(ext(pts[0], pts[1])); pts.push(ext(pts[pts.length - 1], pts[pts.length - 2])); }
+    const graphNodes = info.graphNodes;
+    info = { passage: best.i, building: best.o.bi, hw: best.o.hw, lengthM: Math.round(best.L / 8), dist: Math.round(bd), deck: !!best.o.deck, graphNodes, pStart: [Math.round(p[0]), Math.round(p[1])], pEnd: [Math.round(p[p.length - 2]), Math.round(p[p.length - 1])] };
     // the rest of the footprint stays solid: sample the polygon interior away from every passage of this building
     const b = map.buildings[best.o.bi], ps = world.passages.filter((q) => q.bi === best.o.bi);
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     for (let k = 1; k < b.length; k += 2) { x0 = Math.min(x0, b[k]); x1 = Math.max(x1, b[k]); y0 = Math.min(y0, b[k + 1]); y1 = Math.max(y1, b[k + 1]); }
     let inside = 0, solid = 0;
-    for (let y = y0; y < y1; y += 8) for (let x = x0; x < x1; x += 8) {
+    const stp = (x1 - x0) * (y1 - y0) > 4e6 ? 24 : 8;
+    for (let y = y0; y < y1; y += stp) for (let x = x0; x < x1; x += stp) {
       if (!world._pointInBuilding(best.o.bi, x, y)) continue;
       if (ps.some((q) => world._distToPassage(q, x, y) < q.hw + 12)) continue;
       inside++; if (world.isBuilding(x, y)) solid++;
@@ -143,6 +159,54 @@ const RUN = async ({ spec, shots }) => {
   setKeys(false, false, false, false);
   player.update = origUpdate;
   const reached = log.done;
+  // ---- roof pixel check (deck passages: the roof is cut out above the road; elsewhere the roof is solid)
+  const pixel = (o, x, y) => new Promise((res) => { try { o.rt.snapshotPixel(Math.round(x - o.x0), Math.round(y - o.y0), (c) => res(c && (c.alpha ?? c.a))); } catch (e) { res(-1); } });
+  let roofPx = null;
+  if (passObj) {
+    const bi = passObj.bi, p = passObj.pts, mid = [(p[0] + p[p.length - 2]) / 2, (p[1] + p[p.length - 1]) / 2];
+    const cut = [p[0] + (p[p.length - 2] - p[0]) * 0.5, p[1] + (p[p.length - 1] - p[1]) * 0.5];
+    // make sure the overlays around the passage are baked: stand there for a moment
+    const o0 = actor(); o0.x = cut[0]; o0.y = cut[1]; if (player.vehicle) { o0.vx = 0; o0.vy = 0; }
+    await sleepSim(1.5);
+    const ovAt = (x, y) => [...mapRenderer.ovl.values()].find((o) => (o.kind === 'b' || o.kind === 'T') && o.n === bi && x >= o.x0 && x < o.x1 && y >= o.y0 && y < o.y1);
+    // a solid-roof sample: inside the building, > 150 px from every passage of it, covered by a baked overlay
+    let solid = null;
+    const b = map.buildings[bi], ps = world.passages.filter((q) => q.bi === bi);
+    for (const o of mapRenderer.ovl.values()) {
+      if ((o.kind !== 'b' && o.kind !== 'T') || o.n !== bi || solid) continue;
+      for (let y = o.y0 + 20; y < o.y1 && !solid; y += 40) for (let x = o.x0 + 20; x < o.x1; x += 40) {
+        if (world._pointInBuilding(bi, x, y) && !ps.some((q) => world._distToPassage(q, x, y) < 150)) { solid = [x, y]; break; }
+      }
+    }
+    const oc = ovAt(cut[0], cut[1]);
+    roofPx = { cutAlpha: oc ? await pixel(oc, cut[0], cut[1]) : -2, solidAlpha: solid ? await pixel(ovAt(solid[0], solid[1]), solid[0], solid[1]) : -2, deck: !!passObj.deck };
+  }
+  // ---- AI traffic: count AI cars that drive through the passage end to end while the player waits beside it
+  let traffic = null;
+  if (spec.traffic !== undefined && passObj) {
+    if (player.vehicle) player.exitVehicle();
+    const p = passObj.pts, A = [p[0], p[1]], B = [p[p.length - 2], p[p.length - 1]], hw = passObj.hw, Lab = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, ux = (B[0] - A[0]) / Lab, uy = (B[1] - A[1]) / Lab;
+    player.x = A[0] + (B[0] - A[0]) * 0.5 + 90; player.y = A[1] + (B[1] - A[1]) * 0.5; // beside the middle, not inside the building
+    for (let r = 0; r < 12 && world.isBuilding(player.x, player.y); r++) { player.x = A[0] - 60 * r * Math.sign(B[0] - A[0] || 1); player.y = A[1]; }
+    let trav = 0, stuck = 0, inside = new Set(), maxStall = 0;
+    const seen = new Set(), stuckIds = new Set();
+    const orig2 = player.update.bind(player);
+    player.update = (dt, veh) => {
+      orig2(dt, veh);
+      for (const v of g.vehicles) {
+        if (v.driver !== 'ai' || v === vehicle || /bike/.test(v.type)) continue; // AI cyclists wobble in narrow footway corridors: not counted
+        const ax = v.x - A[0], ay = v.y - A[1], sa = (ax * ux + ay * uy), lat = Math.abs(ax * uy - ay * ux);
+        if (lat < hw + 60) { if (sa < -30) { if (v.__z === 2) { trav++; seen.add(v); } v.__z = 1; } else if (sa > Lab + 30) { if (v.__z === 1) { trav++; seen.add(v); } v.__z = 2; } }
+        if (v.ai && v.ai.stuckCount > 0 && world._distToPassage(passObj, v.x, v.y) < hw + 20 && !stuckIds.has(v)) { stuckIds.add(v); stuck++; }
+        if (v.ai && v.ai.dead && world._distToPassage(passObj, v.x, v.y) < hw + 20 && !stuckIds.has(v)) { stuckIds.add(v); stuck++; }
+      }
+    };
+    const t0 = window.__sim.simSeconds;
+    await sleepSim(spec.trafficSec || 120);
+    player.update = origUpdate;
+    traffic = { simSeconds: +(window.__sim.simSeconds - t0).toFixed(0), traversals: trav, uniqueCars: seen.size, stuckCars: stuck, aiCars: g.vehicles.filter((v) => v.driver === 'ai').length };
+    for (const v of g.vehicles) delete v.__z;
+  }
   // step out to open ground nearby (the route may end inside a long tunnel) and wait for the fade back in
   let spot = null;
   for (let r = 100; r <= 500 && !spot; r += 50) for (let k = 0; k < 16 && !spot; k++) {
@@ -152,10 +216,15 @@ const RUN = async ({ spec, shots }) => {
   if (spot) { const o = actor(); o.x = spot.x; o.y = spot.y; if (player.vehicle) { o.vx = 0; o.vy = 0; } }
   await new Promise((r) => setTimeout(r, 900)); // the fade runs in real time (visual), whatever the test speed-up
   const alphaAfter = Math.min(...ovIds().map((o) => o.alpha), 1);
+  // frame cost at x1 (a frame at test speed x10 runs 10 simulation substeps and is not what a player sees), no test hooks, the player standing in the open
+  const sc0 = window.__sim.scale;
+  window.__setTimeScale?.(1); window.__resetFrameWork?.();
+  await new Promise((r) => setTimeout(r, 2500));
   const fps = window.__capacityFps();
+  window.__setTimeScale?.(sc0);
   const simTaken = window.__sim.simSeconds - sim0;
   player.update = origUpdate;
-  return { info, total: Math.round(total), reached, sEnd: Math.round(sEnd), latEnd: Math.round(latEnd), maxLat: Math.round(log.maxLat), inBuilding: log.inBuilding, stepOut: !!spot, stall: +log.maxAlongStall.toFixed(2), stallAt: log.stallAt, simTaken: +simTaken.toFixed(1), coveredShare: +(log.covered / Math.max(1, log.steps)).toFixed(2), minAlpha: +log.minAlpha.toFixed(2), minAlphaKinds: log.minAlphaKinds, maxTint: +log.maxTint.toFixed(2), alphaAfter: +alphaAfter.toFixed(2), fps, vehicleHp: vehicle ? vehicle.hp ?? null : null, mid: shotMid, start: pts[0], end: pts[pts.length - 1] };
+  return { info, total: Math.round(total), reached, sEnd: Math.round(sEnd), latEnd: Math.round(latEnd), maxLat: Math.round(log.maxLat), inBuilding: log.inBuilding, stepOut: !!spot, stall: +log.maxAlongStall.toFixed(2), stallAt: log.stallAt, simTaken: +simTaken.toFixed(1), coveredShare: +(log.covered / Math.max(1, log.steps)).toFixed(2), minAlpha: +log.minAlpha.toFixed(2), minAlphaKinds: log.minAlphaKinds, maxTint: +log.maxTint.toFixed(2), alphaAfter: +alphaAfter.toFixed(2), fps, roofPx, traffic, vehicleHp: vehicle ? vehicle.hp ?? null : null, mid: shotMid, start: pts[0], end: pts[pts.length - 1] };
 };
 
 async function runCity(city, routes) {
@@ -178,6 +247,7 @@ async function runCity(city, routes) {
   check(`${city}: map has passages and tunnels`, map.city === city && map.passages > 100 && map.tunnels > 10, map);
   for (const spec of routes) {
     prefix = `${city}-${spec.id}`;
+    await G((z) => { window.__camZoom = z; }, spec.shot || 0.9);
     let res = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       // before shot: where the route starts (outside)
@@ -192,8 +262,19 @@ async function runCity(city, routes) {
     check(`${prefix}: no collision stop`, res.stall < 3, { stall: res.stall });
     check(`${prefix}: never inside solid building`, res.inBuilding === 0, { steps: res.inBuilding });
     if (walk) check(`${prefix}: stays in the corridor`, res.maxLat < Math.max(res.info.hw || 0, 20) * 1.6 + 16, { maxLat: res.maxLat, hw: res.info.hw });
-    check(`${prefix}: roof / cover turns see-through under it, opaque after`, res.minAlpha <= 0.5 && res.alphaAfter >= 0.95, { minAlpha: res.minAlpha, alphaAfter: res.alphaAfter, kinds: res.minAlphaKinds });
-    check(`${prefix}: player counted as covered`, res.coveredShare > 0.15, { share: res.coveredShare });
+    if (res.info.deck) {
+      // bridge road over a footprint: not 'covered' (no fade needed), the road is visible because the roof is cut out above it
+      check(`${prefix}: road visible (roof cut out above the deck, solid elsewhere)`, res.roofPx && res.roofPx.cutAlpha === 0 && res.roofPx.solidAlpha >= 250, res.roofPx);
+    } else {
+      check(`${prefix}: roof / cover turns see-through under it, opaque after`, res.minAlpha <= 0.5 && res.alphaAfter >= 0.95, { minAlpha: res.minAlpha, alphaAfter: res.alphaAfter, kinds: res.minAlphaKinds });
+      check(`${prefix}: player counted as covered`, res.coveredShare > 0.15, { share: res.coveredShare });
+      if (res.roofPx) check(`${prefix}: roof is solid (opaque) when nobody is under it`, res.roofPx.solidAlpha >= 250, res.roofPx);
+    }
+    if (spec.traffic !== undefined) {
+      if (spec.traffic > 0) check(`${prefix}: AI traffic passes through (>= ${spec.traffic} end-to-end in ${res.traffic?.simSeconds}s)`, res.traffic && res.traffic.traversals >= spec.traffic, res.traffic);
+      else console.log(`  (info) ${prefix}: AI traversals in ${res.traffic?.simSeconds}s: ${res.traffic?.traversals} (side ramp, no minimum)`);
+      check(`${prefix}: no AI car stuck at the passage`, res.traffic && res.traffic.stuckCars === 0, res.traffic);
+    }
     if (spec.via === 'passage') check(`${prefix}: rest of the building stays solid`, res.info.solidShare >= 0.95, { share: res.info.solidShare, n: res.info.solidSamples });
     if (spec.via === 'tunnel') check(`${prefix}: tunnel tint fades in`, res.maxTint > 0.1, { maxTint: res.maxTint });
     check(`${prefix}: fps >= 80`, res.fps >= 80, { fps: res.fps });

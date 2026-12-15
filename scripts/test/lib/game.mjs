@@ -77,6 +77,7 @@ export async function openGame({ url = env.url(), scale = env.timescale(), shots
      */
     async newGame(options = {}) {
       await t.wait(1500);
+      if (options.city === 'oslo') { await t.press('ArrowRight'); await t.wait(300); } // second card
       await t.press('Enter'); await t.wait(500);
       await t.press('Enter'); await t.wait(600);
       // NewGameScene lists the options first, then "Start" (3 options -> 3x ArrowDown reaches Start); toggle with Space/Enter.

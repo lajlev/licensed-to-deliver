@@ -23,7 +23,7 @@
 //   getTaxiStands()                  [{ name, x, y, node, src }]  amenity=taxi plus a fallback at Aarhus H
 //   --- passages (gateways through buildings, bridging buildings, tunnels; map.passages) ---
 //   isCovered(x, y)                  true inside a passage corridor or a tunnel (F_PASS): the player is "under" something
-//   passages                         [{ bi, hw, pts: Float32Array }] building passages: bi = footprint index, hw = collision half width (px)
+//   passages                         [{ bi, hw, pts: Float32Array, deck }] building passages (deck: a bridge road above the footprint, open but not 'covered'): bi = footprint index, hw = collision half width (px)
 //   passageBuildings                 Set of footprint indices that contain a passage (their walls have an opening, see _buildPassages)
 //   getVehicleShops()                [{ name, kind: 'bicycle'|'car'|'motorcycle'|'rental'|'bikeRental', x, y, lx, ly, node }]
 import { PX } from '../config.js';
@@ -75,7 +75,11 @@ export class World {
       this._stampLine(r, 3, r[1] / 2, drivable ? F_ROAD : F_FOOT);
       if (r[2] & 2) this._stampLine(r, 3, r[1] / 2, F_PASS); // tunnel
     }
-    for (const b of m.buildings) this._fillPoly(b, 1, F_BUILD, true);
+    // buildings with courtyards (multipolygon holes): fill the outer ring, carve the holes, then the other buildings (which may stand in a courtyard)
+    this._courtOf = new Map();
+    for (const c of m.courtyards || []) { let l = this._courtOf.get(c[0]); if (!l) this._courtOf.set(c[0], (l = [])); l.push(c); }
+    for (const [bi, holes] of this._courtOf) { this._fillPoly(m.buildings[bi], 1, F_BUILD, true); for (const h of holes) this._fillPoly(h, 1, F_BUILD, false); }
+    m.buildings.forEach((b, bi) => { if (!this._courtOf.has(bi)) this._fillPoly(b, 1, F_BUILD, true); });
   }
 
   _fillPoly(arr, off, flag, set) {
@@ -153,16 +157,17 @@ export class World {
     this.passages = [];
     this.passageBuildings = new Set();
     this._passOf = new Map(); // building idx -> passages
-    for (const p of list) {
+    const flags = this.map.passageFlags || [];
+    list.forEach((p, pi) => {
       const hw = Math.min(60, Math.max(12, p[0] / 2)) + 8;
       const pts = Float32Array.from(p.slice(2));
-      const o = { bi: p[1], hw, pts };
+      const o = { bi: p[1], hw, pts, deck: (flags[pi] & 1) !== 0 };
       this.passages.push(o);
       this.passageBuildings.add(o.bi);
       let l = this._passOf.get(o.bi);
       if (!l) this._passOf.set(o.bi, (l = []));
       l.push(o);
-    }
+    });
     // open the grid: cells whose centre is inside the footprint and within hw of the centre line
     for (const o of this.passages) {
       const hw = o.hw, pts = o.pts;
@@ -178,7 +183,7 @@ export class World {
           const ex = ax + t * dx - px, ey = ay + t * dy - py;
           if (ex * ex + ey * ey > hw * hw) continue;
           const k = r * this.gw + c;
-          if ((this.grid[k] & F_BUILD) && this._pointInBuilding(o.bi, px, py)) this.grid[k] = (this.grid[k] & ~F_BUILD) | F_PASS;
+          if ((this.grid[k] & F_BUILD) && this._pointInBuilding(o.bi, px, py)) this.grid[k] = (this.grid[k] & ~F_BUILD) | (o.deck ? 0 : F_PASS);
         }
       }
     }
@@ -263,6 +268,10 @@ export class World {
     const segs = [];
     const segPoly = [];
     this.map.buildings.forEach((b, bi) => this._addBuildingSegs(bi, b, segs, segPoly));
+    for (const [bi, holes] of this._courtOf) for (const h of holes) { // courtyard walls (the inner edge of the building)
+      const n = (h.length - 1) / 2;
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; segs.push(h[1 + i * 2], h[2 + i * 2], h[1 + j * 2], h[2 + j * 2]); segPoly.push(bi); }
+    }
     this.segs = new Float32Array(segs);
     this.segPoly = new Int32Array(segPoly);
     this.sw = Math.ceil(this.W / SEG_CELL);
@@ -290,7 +299,21 @@ export class World {
       const xi = b[1 + i * 2], yi = b[2 + i * 2], xj = b[1 + j * 2], yj = b[2 + j * 2];
       if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
     }
+    if (inside && this._courtOf.size) {
+      const holes = this._courtOf.get(bi);
+      if (holes) for (const h of holes) if (this._inRing(h, x, y)) return false;
+    }
     return inside;
+  }
+
+  _inRing(b, x, y) {
+    const n = (b.length - 1) / 2;
+    let r = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const xi = b[1 + i * 2], yi = b[2 + i * 2], xj = b[1 + j * 2], yj = b[2 + j * 2];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) r = !r;
+    }
+    return r;
   }
 
   _closestOnSeg(s, px, py) {

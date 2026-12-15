@@ -54,6 +54,12 @@ export function drawTaskIcon(g, type, x, y, r, opts = {}) {
       g.lineStyle(lw, INK, a).strokePoints(pts, true);
       break;
     }
+    case 'vehicle': { // car seen from the side
+      g.fillRoundedRect(x - r * 1.2, y - r * 0.35, r * 2.4, r * 0.8, r * 0.25).strokeRoundedRect(x - r * 1.2, y - r * 0.35, r * 2.4, r * 0.8, r * 0.25);
+      g.fillRoundedRect(x - r * 0.65, y - r * 0.85, r * 1.3, r * 0.6, r * 0.2).strokeRoundedRect(x - r * 0.65, y - r * 0.85, r * 1.3, r * 0.6, r * 0.2);
+      g.fillStyle(INK, a).fillCircle(x - r * 0.62, y + r * 0.5, r * 0.25).fillCircle(x + r * 0.62, y + r * 0.5, r * 0.25);
+      break;
+    }
     case 'mission': {
       g.fillCircle(x, y, r).strokeCircle(x, y, r);
       g.fillStyle(INK, a).fillCircle(x, y, r * 0.4);

@@ -40,6 +40,7 @@ export const CONTROLS = [
   ['B', 'Shop (spend money, gain LQ)'],
   ['K', 'Skills (spend skill points)'],
   ['M', 'Full map: select task pins, Enter accepts or tracks'],
+  ['F', 'Find my vehicle: blue pin and arrow (press again for the next one)'],
   ['Tab', 'Cycle the tracked task'],
   ['J', 'Phone job app: Courier, Taxi, Bus, Tasks'],
   ['Esc / P', 'Pause'],
@@ -385,6 +386,14 @@ export class OverlayScene extends Phaser.Scene {
     const pol = g0.systems?.police;
     const polLabels = drawPoliceLayer(g, pol, this.st.heat || 0, (wx, wy) => P(wx, wy), { rScale: mm.scale * k, time: this.time.now, s: 1.7 });
     for (const lb of polLabels) this._t(lb.x, lb.y, lb.text, { head: true, size: 12, oy: 0.5, ox: lb.text === 'LAST SEEN' ? 0.5 : 0, color: lb.color === C.gold ? S.gold : lb.color === C.blue ? S.blue : lb.color === C.red ? S.red : S.orange, stroke: S.ink, strokeThickness: 3 });
+    // your vehicle: blue car pin
+    const gv = g0.systems?.roadside?.guidePoint?.();
+    if (gv) {
+      const q = P(gv.x, gv.y), vc = taskColor('vehicle');
+      g.lineStyle(3, vc, 1).strokeCircle(q.x, q.y, 15);
+      drawTaskIcon(g, 'vehicle', q.x, q.y, 10);
+      this._t(q.x + 18, q.y - 16, gv.name || 'Your vehicle', { head: true, size: 15, color: '#4DD0FF', stroke: S.ink, strokeThickness: 4 });
+    }
     // target
     const tp = g0.systems?.missions?.targetPoint?.();
     if (tp) {
@@ -466,7 +475,7 @@ export class OverlayScene extends Phaser.Scene {
       g.fillStyle(c, 1).fillCircle(48, ly, 5);
       this._t(62, ly, l, { size: 14, oy: 0.5, color: S.muted });
     });
-    const tl = [['gig', 'Street gig'], ['courier', 'Courier order'], ['taxi', 'Taxi stand / hail'], ['bus', 'Bus line start'], ['tow', 'SOS depot / tow'], ['event', 'Event area']];
+    const tl = [['gig', 'Street gig'], ['courier', 'Courier order'], ['taxi', 'Taxi stand / hail'], ['bus', 'Bus line start'], ['tow', 'SOS depot / tow'], ['vehicle', 'Your vehicle'], ['event', 'Event area']];
     this._t(40, 120 + items.length * 26 + 6, 'TASKS', { head: true, size: 13, color: S.orange });
     tl.forEach(([t, l], i) => {
       const ly = 120 + items.length * 26 + 36 + i * 26;

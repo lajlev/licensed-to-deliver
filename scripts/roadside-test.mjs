@@ -1,8 +1,8 @@
 import { env, openGame } from './test/lib/game.mjs';
 
 let exitCode = 0;
-for (const classic of [false, true]) {
-  const mode = classic ? 'classic' : 'realistic';
+for (const [city, classic] of [['aarhus', false], ['aarhus', true], ['oslo', false]]) {
+  const mode = `${city} ${classic ? 'classic' : 'realistic'}`;
   const t = await openGame({ shotsDir: env.shots('screenshots/roadside') });
   const check = (name, ok, info) => t.check(`${mode}: ${name}`, ok, info);
   const openSOS = async () => {
@@ -30,14 +30,30 @@ for (const classic of [false, true]) {
     });
   });
 
+  // Where a recovered vehicle ended up, relative to the player, and what the player is told and shown.
+  const report = (name) => t.G((name) => {
+    const g = window.__game.scene.getScene('Game');
+    const v = window[name], p = g.player, w = g.world, rs = g.systems.roadside;
+    const cam = g.cameras.main.worldView;
+    const gp = rs.guidePoint();
+    return {
+      metres: Math.round(Math.hypot(p.px - v.x, p.py - v.y) / 8),
+      covered: w.isCovered(v.x, v.y), building: w.isBuilding(v.x, v.y), water: w.isWater(v.x, v.y),
+      onScreen: v.x > cam.x && v.x < cam.right && v.y > cam.y && v.y < cam.bottom,
+      pin: !!gp && gp.vehicle === v, msg: window.__lastPager || '', street: w.streetAt(v.x, v.y, 60 * 8),
+      towed: !!v.towCarrier, ok: v.state === 'ok',
+    };
+  }, name);
+
   try {
-    await t.newGame(classic ? { theft: true, criminalMissions: true, mayhem: true } : {});
+    await t.G(() => { window.__bus.on('ui:pager', (m) => { if (/blue pin|Stopped tracking|vehicle to find/.test(m.text)) window.__lastPager = m.text; }); });
+    await t.newGame({ city, ...(classic ? { theft: true, criminalMissions: true, mayhem: true } : {}) });
     const windowOptions = (await t.state()).options;
     check('correct game mode', ['theft', 'criminalMissions', 'mayhem'].every((key) => classic === windowOptions[key]));
     const before = await t.G(() => {
       const g = window.__game.scene.getScene('Game');
       const { roadside, traffic } = g.systems;
-      const p = g.world.landmark('dokk1');
+      const p = g.world.landmark('dokk1') || g.world.home;
       const spot = traffic.findKerbSpotNear(p.x, p.y, 'smallcar');
       if (!spot) throw new Error('No kerb for test vehicle');
       const v = g.spawnVehicle('smallcar', spot.x, spot.y, { angle: spot.a, owned: true });
@@ -69,6 +85,17 @@ for (const classic of [false, true]) {
       const g = window.__game.scene.getScene('Game');
       return !g.player.vehicle && Math.hypot(window.ownedSOS.x - g.world.home.parkX, window.ownedSOS.y - g.world.home.parkY) < 120 * 8;
     }));
+    const owned = await report('ownedSOS');
+    console.log('owned recovery', JSON.stringify(owned));
+    check('owned recovery gets a vehicle pin and the pager says where (home, street, distance)', owned.pin && /at your home/.test(owned.msg) && / m away| km away/.test(owned.msg) && /blue pin/.test(owned.msg) && (!owned.street || owned.msg.includes(owned.street)), owned);
+    check('owned pin stays until the player gets in', await t.G(() => !!window.__game.scene.getScene('Game').systems.roadside.guidePoint()));
+    await t.G(() => { const g = window.__game.scene.getScene('Game'); Object.assign(g.player, window.ownedSOS.exitPoint()); g.player.tryEnter(g.vehicles); });
+    await t.waitSim(0.5);
+    check('owned pin clears on entering the vehicle', await t.G(() => {
+      const g = window.__game.scene.getScene('Game');
+      return g.player.vehicle === window.ownedSOS && !g.systems.roadside.guidePoint();
+    }));
+    await t.G(() => { const g = window.__game.scene.getScene('Game'); g.player.exitVehicle?.(); });
 
     if (!classic) {
       const replacement = await t.G(() => {
@@ -85,15 +112,41 @@ for (const classic of [false, true]) {
       await openSOS();
       await t.press('Enter');
       await t.waitFor(() => window.rentedSOS.state === 'ok');
+      const rep = await report('rentedSOS');
+      console.log('rental replacement', JSON.stringify(rep));
+      check('rental replacement is 30 m or less away, in the open (not covered, building or water)', rep.ok && rep.metres <= 30 && !rep.covered && !rep.building && !rep.water && !rep.towed, rep);
+      check('rental replacement has a pin and the pager names the street and distance', rep.pin && /Replacement is parked/.test(rep.msg) && / m away/.test(rep.msg) && (!rep.street || rep.msg.includes(rep.street)), rep);
+      await t.G(() => { const g = window.__game.scene.getScene('Game'); g.cameras.main.centerOn((g.player.px + window.rentedSOS.x) / 2, (g.player.py + window.rentedSOS.y) / 2); });
+      await t.waitSim(0.6);
+      if (city === 'aarhus') { await t.shot('replacement-marker'); await t.press('m'); await t.wait(400); await t.shot('replacement-map'); await t.press('Escape'); }
+      check('minimap and map have a vehicle pin source', await t.G(() => !!window.__game.scene.getScene('Game').systems.roadside.guidePoint()?.name));
+      await t.G(() => { const g = window.__game.scene.getScene('Game'); g.systems.roadside.guide.left = 0.01; });
+      await t.waitSim(0.5);
+      check('pin times out', await t.G(() => !window.__game.scene.getScene('Game').systems.roadside.guidePoint()));
+      check('F finds the nearest owned or rented vehicle, again clears it', await (async () => {
+        await t.press('f');
+        const a = await t.G(() => window.__game.scene.getScene('Game').systems.roadside.guidePoint()?.vehicle?.type);
+        let still = true;
+        for (let i = 0; i < 8 && still; i++) { await t.press('f'); still = await t.G(() => !!window.__game.scene.getScene('Game').systems.roadside.guidePoint()); }
+        return !!a && !still;
+      })());
+      await t.G(() => { const g = window.__game.scene.getScene('Game'); g.systems.roadside.track(window.rentedSOS, 'Replacement'); const v = window.rentedSOS; Object.assign(g.player, v.exitPoint()); });
+      await t.press('e');
+      check('rental pin clears when entering the replacement', await t.G(() => {
+        const g = window.__game.scene.getScene('Game');
+        return g.player.vehicle === window.rentedSOS && !g.systems.roadside.guidePoint();
+      }));
+      await t.G(() => { const g = window.__game.scene.getScene('Game'); g.player.exitVehicle?.(); });
       check('rental reinstated nearby for free with original expiry', replacement.free && await t.G((r) => {
         const g = window.__game.scene.getScene('Game');
         const v = window.rentedSOS;
-        return Math.hypot(g.player.px - v.x, g.player.py - v.y) < 960 && !v.towCarrier &&
+        return !v.towCarrier &&
           g.ctx.state.money === r.paid && g.ctx.state.economy.rentals.find((q) => q.uid === v._rentalUid)?.endsAt === r.endsAt &&
           g.systems.economy.bills.list.length === 1;
       }, replacement));
     }
 
+    if (city === 'aarhus') {
     const ambient = await t.waitFor(() => {
       const g = window.__game.scene.getScene('Game');
       const { roadside, traffic } = g.systems;
@@ -224,6 +277,7 @@ for (const classic of [false, true]) {
       });
       check('heat-5 pursuit stays over 80 fps with full traffic', result.fps >= 80 && result.heat === 5 && result.units >= 6 && result.traffic >= 26, result);
       await t.shot('heat-five');
+    }
     }
   } catch (error) {
     check('roadside playthrough', false, error.message);

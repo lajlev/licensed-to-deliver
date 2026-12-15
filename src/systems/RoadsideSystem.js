@@ -3,8 +3,11 @@
 import { DEPTH, PX } from '../config.js';
 import { bus, EV, listen, pager } from '../core/events.js';
 import { SOS } from '../data/roadside.js';
+import { drawTaskIcon, taskColor } from '../ui/taskIcons.js';
 
 const between = ([min, max]) => min + Math.random() * (max - min);
+const GUIDE_SECONDS = 300; // a "your vehicle" marker lasts five minutes unless the player gets in first
+const fmtM = (m) => (m < 950 ? `${Math.max(5, Math.round(m / 5) * 5)} m` : `${(m / 1000).toFixed(1)} km`);
 
 export class RoadsideSystem {
   constructor(ctx) {
@@ -17,7 +20,67 @@ export class RoadsideSystem {
     const anchor = ctx.world.landmark(SOS.depot);
     this.depot = anchor && { x: anchor.x, y: anchor.y, name: SOS.depotName };
     this.lights = ctx.scene.add.graphics().setDepth(DEPTH.effects - 1);
+    this.guide = null; // { vehicle, label, left }: the "your vehicle" pin, arrow and world marker
+    this.marker = ctx.scene.add.graphics().setDepth(DEPTH.effects + 1);
+    this._onF = (event) => { if (!event.repeat) this.findMine(); };
+    ctx.scene.input.keyboard?.on('keydown-F', this._onF);
     listen(ctx.scene, EV.VEHICLE_BROKEN, (event) => this.onBroken(event));
+  }
+
+  /** Point the guide arrow, minimap, map pin and world marker at a vehicle until the player gets in (or time runs out). */
+  track(vehicle, label, seconds = GUIDE_SECONDS) { this.guide = { vehicle, label, left: seconds }; }
+
+  /** { x, y, name, vehicle } of the tracked vehicle, or null. Read by HUD (minimap, arrow) and the full map. */
+  guidePoint() {
+    const g = this.guide;
+    return g && !g.vehicle.destroyed ? { x: g.vehicle.x, y: g.vehicle.y, name: g.label, vehicle: g.vehicle } : null;
+  }
+
+  _where(x, y) {
+    const w = this.ctx.world, street = w.streetAt?.(x, y, 60 * PX);
+    return street ? `on ${street}` : `in ${w.districtAt?.(x, y) || 'the city'}`;
+  }
+
+  /** F: track the nearest owned or rented vehicle (press again to cycle, then clear). */
+  findMine() {
+    const p = this.player;
+    const mine = this.ctx.vehicles.filter((v) => !v.destroyed && (v.owned || v.rentedBy === 'player') && !v.jobVehicle && !v.towCarrier && p.vehicle !== v)
+      .sort((a, b) => Math.hypot(a.x - p.px, a.y - p.py) - Math.hypot(b.x - p.px, b.y - p.py));
+    if (!mine.length) { pager('You have no vehicle to find.', 'info', SOS.name); return; }
+    const at = this.guide ? mine.indexOf(this.guide.vehicle) : -1;
+    if (at === mine.length - 1) { this.guide = null; pager('Stopped tracking your vehicle.', 'info', SOS.name); return; }
+    const v = mine[at + 1];
+    this.track(v, v.def.name);
+    pager(`${v.def.name}: ${this._where(v.x, v.y)}, ${fmtM(Math.hypot(v.x - p.px, v.y - p.py) / PX)} away (blue pin). F again for the next one.`, 'info', SOS.name);
+  }
+
+  /** A kerb spot 10-30 m from (x, y): in the open (no roof, building, water or vehicle), preferring about 20 m away. */
+  _nearSpot(v, x, y) {
+    const { world, vehicles } = this.ctx;
+    const half = v.len * 0.5;
+    const clear = (s, a) => {
+      const c = Math.cos(a), sn = Math.sin(a);
+      return [-half, 0, half].every((d) => {
+        const px = s.x + c * d, py = s.y + sn * d;
+        return !world.isBuilding(px, py) && !world.isWater(px, py) && !world.isCovered?.(px, py);
+      }) && !vehicles.some((o) => o !== v && !o.destroyed && Math.hypot(s.x - o.x, s.y - o.y) < v.boundR + o.boundR + PX);
+    };
+    const score = (s) => { const d = Math.hypot(s.x - x, s.y - y) / PX; return Math.abs(d - 20) + (d > 30 ? (d - 30) * 4 : d < 10 ? (10 - d) * 4 : 0); };
+    let best = null;
+    for (let i = 0; i < 40; i++) {
+      const s = this.ctx.systems.traffic.findKerbSpotNear(x, y, v.type);
+      if (!s) break;
+      if (clear(s, s.a) && (!best || score(s) < score(best))) best = s;
+    }
+    if (best && Math.hypot(best.x - x, best.y - y) / PX <= 30) return best;
+    // No usable kerb close by: any open ground on a ring around the player, nearest to 15 m.
+    for (const metres of [12, 18, 8, 25, 35, 50]) {
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2, s = { x: x + Math.cos(a) * metres * PX, y: y + Math.sin(a) * metres * PX, a: v.angle };
+        if (clear(s, s.a)) return s;
+      }
+    }
+    return best;
   }
 
   get player() { return this.ctx.player; }
@@ -91,12 +154,12 @@ export class RoadsideSystem {
   _recover(v, recovery) {
     const { ctx } = this;
     const home = v.owned && ctx.world.home;
-    const anchor = home ? { x: home.parkX, y: home.parkY } : v.owned && this.depot ? this.depot : this.player;
-    const x = anchor === this.player ? this.player.px : anchor.x;
-    const y = anchor === this.player ? this.player.py : anchor.y;
+    const toPlayer = !home && !(v.owned && this.depot);
+    const anchor = home ? { x: home.parkX, y: home.parkY } : toPlayer ? { x: this.player.px, y: this.player.py } : this.depot;
     const homeAngle = home ? home.angle + Math.PI / 2 : v.angle;
-    const kerb = (home && this._homeSpace(v, home, homeAngle)) || ctx.systems.traffic.findKerbSpotNear(x, y, v.type);
-    const spot = kerb || ctx.world.findFreeSpot(x + (anchor === this.player ? 4 * PX : 0), y, 160);
+    const near = toPlayer && this._nearSpot(v, anchor.x, anchor.y);
+    const kerb = near || (home && this._homeSpace(v, home, homeAngle)) || (!toPlayer && ctx.systems.traffic.findKerbSpotNear(anchor.x, anchor.y, v.type));
+    const spot = kerb || ctx.world.findFreeSpot(anchor.x + (toPlayer ? 4 * PX : 0), anchor.y, 160);
     v.x = spot.x;
     v.y = spot.y;
     v.angle = kerb?.a ?? homeAngle;
@@ -104,7 +167,12 @@ export class RoadsideSystem {
     v.repair();
     v.sprite.setDepth(DEPTH.vehicle).setPosition(v.x, v.y).setRotation(v.angle);
     bus.emit(EV.VEHICLE_TOWED, { vehicle: v, fee: recovery.fee, x: v.x, y: v.y, home: !!home });
-    pager(home ? 'Recovered and repaired. Your vehicle is back at home.' : v.rentedBy ? 'A replacement is ready nearby. Your rental end time stays the same.' : 'Recovered and repaired at the depot.', 'info', SOS.name);
+    const where = this._where(v.x, v.y);
+    const away = fmtM(Math.hypot(v.x - this.player.px, v.y - this.player.py) / PX);
+    this.track(v, v.rentedBy ? 'Replacement' : v.def.name);
+    pager(home ? `Recovered and repaired. Your vehicle is back at your home ${where}, ${away} away (blue pin).`
+      : v.rentedBy ? `Replacement is parked ${where}, ${away} away (blue pin). Your rental end time stays the same.`
+        : `Recovered and repaired at ${this.depot?.name || 'the depot'}, ${where}, ${away} away (blue pin).`, 'info', SOS.name);
   }
 
   /** Convert a traffic car at a clear kerb into an incident, or register a dispatched customer already at the kerb. */
@@ -194,6 +262,8 @@ export class RoadsideSystem {
       else if (!incident.claimed && (incident.remaining -= dt) <= 0) this.deliver(v);
     }
     for (const v of this.disabled) if (v.destroyed || v.state !== 'broken') this.disabled.delete(v);
+    const gd = this.guide;
+    if (gd && (gd.vehicle.destroyed || this.player.vehicle === gd.vehicle || (gd.left -= dt) <= 0)) this.guide = null;
     for (const [v, recovery] of this.recoveries) {
       recovery.remaining -= dt;
       if (!v.destroyed && v.state === 'broken') {
@@ -217,7 +287,17 @@ export class RoadsideSystem {
     }
   }
 
+  _drawMarker(time) {
+    const m = this.marker.clear(), gp = this.guidePoint();
+    if (!gp) return;
+    const pulse = 0.5 + 0.5 * Math.sin(time / 300), col = taskColor('vehicle');
+    m.lineStyle(3, col, 0.4 + 0.4 * pulse).strokeCircle(gp.x, gp.y, 34 + 5 * pulse);
+    m.fillStyle(col, 0.14).fillCircle(gp.x, gp.y, 34);
+    drawTaskIcon(m, 'vehicle', gp.x, gp.y - 52 - 3 * pulse, 12);
+  }
+
   draw(time) {
+    this._drawMarker(time);
     const g = this.lights;
     g.clear();
     if (Math.floor(time / 420) % 2) return;
@@ -239,5 +319,9 @@ export class RoadsideSystem {
     }
   }
 
-  destroy() { this.lights.destroy(); }
+  destroy() {
+    this.ctx.scene.input.keyboard?.off('keydown-F', this._onF);
+    this.lights.destroy();
+    this.marker.destroy();
+  }
 }
