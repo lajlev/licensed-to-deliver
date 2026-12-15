@@ -20,6 +20,7 @@ function ringNodes(world) {
   const g = world.drive, c = world.landmark('radhus') || { x: world.W / 2, y: world.H / 2 };
   const out = [];
   for (let i = 0; i < g.count; i += 3) {
+    if (g.x[i] < 20 * PX || g.y[i] < 20 * PX || g.x[i] > world.W - 20 * PX || g.y[i] > world.H - 20 * PX) continue; // graph nodes just outside the map edge cannot be reached
     const s = world.streetAt(g.x[i], g.y[i], 20 * PX);
     if (s && CITY.ringStreetRe.test(s)) out.push({ x: g.x[i], y: g.y[i], a: Math.atan2(g.y[i] - c.y, g.x[i] - c.x) });
   }

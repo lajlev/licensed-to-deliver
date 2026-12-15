@@ -296,7 +296,7 @@ export class GameScene extends Phaser.Scene {
     this.systems.roadside.draw(simNow());
     this._updatePrompt();
     this._updateCamera(p.total);
-    this.mapRenderer.update(this.cameras.main);
+    this.mapRenderer.update(this.cameras.main, this.player.vehicle || this.player, this.game.loop.delta / 1000);
     this.effects.update(p.total, this.vehicles, this.cameras.main.worldView);
   }
 

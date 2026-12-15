@@ -201,14 +201,20 @@ const walkWays = [];
 
 for (const el of raw.elements) {
   const t = el.tags || {};
-  if (el.type === 'way' && t.highway && ROAD_DEF[t.highway] && t.area !== 'yes' && t.tunnel !== 'yes' && t.tunnel !== 'building_passage') {
+  if (el.type === 'way' && t.highway && ROAD_DEF[t.highway] && t.area !== 'yes') {
     const [kind, wM, drivable] = ROAD_DEF[t.highway];
     const pts = geomOf(el);
     if (pts.length < 2 || !inWorld(pts)) continue;
     let width = t.width && !isNaN(parseFloat(t.width)) ? Math.min(Math.max(parseFloat(t.width), wM * 0.6), wM * 1.4) : wM;
     if (t.lanes && drivable) width = Math.max(width, Math.min(parseInt(t.lanes, 10) * 3.6, 20));
-    const flags = (t.bridge && t.bridge !== 'no' ? 1 : 0);
-    roads.push({ k: ROAD_KINDS.indexOf(kind), w: Math.round(width * SCALE), f: flags, name: t.name || '', pts });
+    // flags: 1 bridge, 2 tunnel (roofed over by terrain: drawn dark, covered by a see-through ground overlay), 4 building passage
+    const isBridge = t.bridge && t.bridge !== 'no';
+    const isPassage = t.tunnel === 'building_passage';
+    const isTunnel = !isBridge && !isPassage && (t.tunnel === 'yes' || t.tunnel === 'covered' || t.tunnel === 'culvert');
+    const flags = (isBridge ? 1 : 0) | (isTunnel ? 2 : 0) | (isPassage ? 4 : 0);
+    // roads that may run under a building: tunnels, passages, covered=yes, layer<0 (low overlap threshold in the crossing detection)
+    const tagged = isTunnel || isPassage || t.covered === 'yes' || (parseFloat(t.layer) < 0 && !isBridge);
+    roads.push({ k: ROAD_KINDS.indexOf(kind), w: Math.round(width * SCALE), f: flags, name: t.name || '', pts, tagged, indoor: !!t.indoor && t.indoor !== 'no', id: el.id });
     {
       // cycle infrastructure: separate cycleways and cycleway=* tags on roads
       const cyc = [t.cycleway, t['cycleway:left'], t['cycleway:right'], t['cycleway:both']].filter((v) => v && v !== 'no' && v !== 'none' && v !== 'separate');
@@ -292,6 +298,86 @@ for (const el of raw.elements) {
     }
     if (pos && pos[0] >= 0 && pos[1] >= 0 && pos[0] <= WIDTH && pos[1] <= HEIGHT) poiCandidates.push({ tags: t, pos, type: el.type });
   }
+}
+
+// ---------- passages: roads/paths that run through a building footprint (gateways, bridging buildings, tunnels under buildings) ----------
+// For every walkable/drivable way the polyline is sampled every 1.5 m; runs of samples inside one footprint become a passage
+// [widthPx, buildingIdx, x0,y0,x1,y1,...] (the sub-polyline from just before the facade to just after it). Ways tagged tunnel,
+// building_passage, covered=yes or layer<0 count with a single sample inside; untagged roads need >= 4 samples (6 m) that are
+// at least 1.25 m inside the footprint, so a centreline that merely grazes a corner does not open a hole.
+const passages = [];
+{
+  const BC = 512;
+  const bGrid = new Map();
+  const bBox = buildings.map((b) => {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let k = 1; k < b.length; k += 2) { x0 = Math.min(x0, b[k]); x1 = Math.max(x1, b[k]); y0 = Math.min(y0, b[k + 1]); y1 = Math.max(y1, b[k + 1]); }
+    return [x0, y0, x1, y1];
+  });
+  bBox.forEach((q, i) => {
+    for (let cy = Math.floor(q[1] / BC); cy <= Math.floor(q[3] / BC); cy++) for (let cx = Math.floor(q[0] / BC); cx <= Math.floor(q[2] / BC); cx++) {
+      const k = cx * 100000 + cy;
+      if (!bGrid.has(k)) bGrid.set(k, []);
+      bGrid.get(k).push(i);
+    }
+  });
+  const inRing = (b, x, y) => {
+    let r = false;
+    const n = (b.length - 1) / 2;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const xi = b[1 + i * 2], yi = b[2 + i * 2], xj = b[1 + j * 2], yj = b[2 + j * 2];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) r = !r;
+    }
+    return r;
+  };
+  const edgeDist = (b, x, y) => {
+    let best = Infinity;
+    const n = (b.length - 1) / 2;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const ax = b[1 + i * 2], ay = b[2 + i * 2], dx = b[1 + j * 2] - ax, dy = b[2 + j * 2] - ay, l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+      best = Math.min(best, Math.hypot(ax + t * dx - x, ay + t * dy - y));
+    }
+    return best;
+  };
+  const buildingAt = (x, y, minDepth) => {
+    for (const i of bGrid.get(Math.floor(x / BC) * 100000 + Math.floor(y / BC)) || []) {
+      const q = bBox[i];
+      if (x < q[0] || x > q[2] || y < q[1] || y > q[3]) continue;
+      if (inRing(buildings[i], x, y) && (minDepth <= 0 || edgeDist(buildings[i], x, y) >= minDepth)) return i;
+    }
+    return -1;
+  };
+  const STEP = 1.5 * SCALE;
+  const tagCount = { n: 0 }, implicitCount = { n: 0 };
+  for (const r of roads) {
+    if (r.indoor || (r.f & 1)) continue; // indoor corridors stay solid; bridges pass over buildings
+    const minDepth = r.tagged ? 0 : 1.25 * SCALE, minRun = r.tagged ? 1 : 4;
+    const samples = []; // [x, y, building]
+    for (let s = 0; s + 1 < r.pts.length; s++) {
+      const [ax, ay] = r.pts[s], [bx, by] = r.pts[s + 1];
+      const len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(len / STEP));
+      for (let k = 0; k < n; k++) { const x = ax + ((bx - ax) * k) / n, y = ay + ((by - ay) * k) / n; samples.push([x, y, buildingAt(x, y, minDepth)]); }
+    }
+    const last = r.pts[r.pts.length - 1];
+    samples.push([last[0], last[1], buildingAt(last[0], last[1], minDepth)]);
+    for (let i = 0; i < samples.length;) {
+      if (samples[i][2] < 0) { i++; continue; }
+      let j = i;
+      while (j + 1 < samples.length && samples[j + 1][2] === samples[i][2]) j++;
+      if (j - i + 1 >= minRun) {
+        const seg = samples.slice(Math.max(0, i - 1), Math.min(samples.length, j + 2)).map((p) => [p[0], p[1]]);
+        const pts = dp(seg, 3);
+        passages.push([r.w, samples[i][2], ...flat(pts)]);
+        (r.tagged ? tagCount : implicitCount).n++;
+      }
+      i = j + 1;
+    }
+  }
+  const tg = tagCount.n;
+  console.log(`passages: ${passages.length} through ${new Set(passages.map((p) => p[1])).size} buildings (${tg} tagged ways, ${passages.length - tg} untagged crossings)`);
+  console.log(`tunnel ways: ${roads.filter((r) => r.f & 2).length}, building_passage ways: ${roads.filter((r) => r.f & 4).length}`);
 }
 
 // ---------- sea from coastline ----------
@@ -815,6 +901,7 @@ const out = {
   greenKinds: GREEN_KINDS,
   roads: roads.map((r) => [r.k, r.w, r.f, ...flat(dp(r.pts, 0.4 * SCALE))]),
   buildings,
+  passages,
   buildingMeta,
   buildingColours,
   buildingNames: Object.fromEntries(buildingNames.map((n, i) => [i, n]).filter((e) => e[1])),

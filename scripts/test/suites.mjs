@@ -60,6 +60,9 @@ export const suites = [
   // ---- second city: Oslo (map, per-city data, courier order, screenshots to screenshots/oslo)
   { name: 'oslo', file: 'scripts/oslo-test.mjs', server: true, args: ['{url}'], tags: ['full', 'realistic', 'city'], covers: [...CORE, ...MISSIONS, ...ECON, ...UI, 'src/data/**', 'scripts/landmarks-oslo.mjs', 'public/maps/oslo.json'], maxScale: 10, timeoutMs: 240000 },
 
+  // ---- passages and tunnels: walk / ride / drive through gateways under buildings and tunnels in both cities (screenshots to screenshots/passages)
+  { name: 'passages', file: 'scripts/passage-test.mjs', server: true, tags: ['full', 'realistic', 'city'], covers: ['src/world/World.js', 'src/world/MapRenderer.js', 'src/scenes/GameScene.js', 'scripts/build-map.mjs', 'scripts/passage-test.mjs', 'public/maps/**'], maxScale: 10, timeoutMs: 420000 },
+
   // ---- new (money agent)
   { name: 'money', file: 'scripts/money-test.mjs', server: true, tags: ['full', 'realistic', 'economy'], covers: ['src/systems/gambling/**', 'src/scenes/GamblingScene.js', ...ECON, 'src/core/options.js', 'src/scenes/NewGameScene.js', 'src/scenes/HUDScene.js', 'src/scenes/JobAppScene.js', 'src/systems/PoliceSystem.js'], maxScale: 10, timeoutMs: 240000 },
 ];

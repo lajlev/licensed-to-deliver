@@ -21,6 +21,10 @@
 //   edgeSpeedLimit(edge)             km/h of drive-graph edge index `edge` (edge i = drive.e[i*4..i*4+3])
 //   speedLimitAt(x, y)               km/h of the nearest drive edge (cached, cheap per frame); 50 if none near
 //   getTaxiStands()                  [{ name, x, y, node, src }]  amenity=taxi plus a fallback at Aarhus H
+//   --- passages (gateways through buildings, bridging buildings, tunnels; map.passages) ---
+//   isCovered(x, y)                  true inside a passage corridor or a tunnel (F_PASS): the player is "under" something
+//   passages                         [{ bi, hw, pts: Float32Array }] building passages: bi = footprint index, hw = collision half width (px)
+//   passageBuildings                 Set of footprint indices that contain a passage (their walls have an opening, see _buildPassages)
 //   getVehicleShops()                [{ name, kind: 'bicycle'|'car'|'motorcycle'|'rental'|'bikeRental', x, y, lx, ly, node }]
 import { PX } from '../config.js';
 import { MinHeap } from '../core/math.js';
@@ -30,6 +34,7 @@ export const F_ROAD = 2; // drivable road surface
 export const F_WATER = 4;
 export const F_GREEN = 8;
 export const F_FOOT = 16; // footway / pedestrian street / cycleway
+export const F_PASS = 32; // covered corridor: tunnel road or passage through a building (building solidity is cleared here)
 
 const GRID = 16; // occupancy cell size in px (2 m)
 const SEG_CELL = 128; // building-edge hash cell (16 m)
@@ -47,6 +52,7 @@ export class World {
     this.gh = Math.ceil(this.H / GRID);
     this.grid = new Uint8Array(this.gw * this.gh);
     this._rasterize();
+    this._buildPassages();
     this._buildSegments();
     this._buildStreetIndex();
     this._buildLandmarkIndex();
@@ -67,6 +73,7 @@ export class World {
     for (const r of m.roads) {
       const drivable = r[0] <= 3 || r[0] === 7;
       this._stampLine(r, 3, r[1] / 2, drivable ? F_ROAD : F_FOOT);
+      if (r[2] & 2) this._stampLine(r, 3, r[1] / 2, F_PASS); // tunnel
     }
     for (const b of m.buildings) this._fillPoly(b, 1, F_BUILD, true);
   }
@@ -136,18 +143,126 @@ export class World {
   /** Deep water = water not covered by a road/bridge. */
   isWater(x, y) { const f = this.flagsAt(x, y); return (f & F_WATER) !== 0 && (f & (F_ROAD | F_FOOT)) === 0; }
 
+  // ---------------- passages through buildings ----------------
+  // map.passages = [[widthPx, buildingIdx, x0,y0,x1,y1,...]]: a road/path running through a footprint. Inside the footprint the
+  // corridor (half width hw = clamp(w/2, 12, 60) + 8 px) is open ground: F_BUILD is cleared there (and F_PASS set), the facade
+  // edges are cut where they cross it, and two virtual side walls (offset +-hw from the centre line, clipped to the footprint)
+  // keep the actor in the corridor, so the rest of the building stays solid. Computed once at load.
+  _buildPassages() {
+    const list = this.map.passages || [];
+    this.passages = [];
+    this.passageBuildings = new Set();
+    this._passOf = new Map(); // building idx -> passages
+    for (const p of list) {
+      const hw = Math.min(60, Math.max(12, p[0] / 2)) + 8;
+      const pts = Float32Array.from(p.slice(2));
+      const o = { bi: p[1], hw, pts };
+      this.passages.push(o);
+      this.passageBuildings.add(o.bi);
+      let l = this._passOf.get(o.bi);
+      if (!l) this._passOf.set(o.bi, (l = []));
+      l.push(o);
+    }
+    // open the grid: cells whose centre is inside the footprint and within hw of the centre line
+    for (const o of this.passages) {
+      const hw = o.hw, pts = o.pts;
+      for (let i = 0; i + 3 < pts.length; i += 2) {
+        const ax = pts[i], ay = pts[i + 1], bx = pts[i + 2], by = pts[i + 3];
+        const c0 = Math.max(0, Math.floor((Math.min(ax, bx) - hw) / GRID)), c1 = Math.min(this.gw - 1, Math.floor((Math.max(ax, bx) + hw) / GRID));
+        const r0 = Math.max(0, Math.floor((Math.min(ay, by) - hw) / GRID)), r1 = Math.min(this.gh - 1, Math.floor((Math.max(ay, by) + hw) / GRID));
+        const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+          const px = (c + 0.5) * GRID, py = (r + 0.5) * GRID;
+          let t = ((px - ax) * dx + (py - ay) * dy) / l2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const ex = ax + t * dx - px, ey = ay + t * dy - py;
+          if (ex * ex + ey * ey > hw * hw) continue;
+          const k = r * this.gw + c;
+          if ((this.grid[k] & F_BUILD) && this._pointInBuilding(o.bi, px, py)) this.grid[k] = (this.grid[k] & ~F_BUILD) | F_PASS;
+        }
+      }
+    }
+  }
+
+  /** Distance from (x, y) to the centre line of passage `o`. */
+  _distToPassage(o, x, y) {
+    const pts = o.pts;
+    let best = Infinity;
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = pts[i], ay = pts[i + 1], dx = pts[i + 2] - ax, dy = pts[i + 3] - ay, l2 = dx * dx + dy * dy || 1;
+      let t = ((x - ax) * dx + (y - ay) * dy) / l2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const d = Math.hypot(ax + t * dx - x, ay + t * dy - y);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  /** Append a building's wall segments: facade edges minus the passage openings, plus the corridor side walls. */
+  _addBuildingSegs(bi, b, segs, segPoly) {
+    const n = (b.length - 1) / 2;
+    const ps = this._passOf.get(bi);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const ax = b[1 + i * 2], ay = b[2 + i * 2], bx = b[1 + j * 2], by = b[2 + j * 2];
+      if (!ps) { segs.push(ax, ay, bx, by); segPoly.push(bi); continue; }
+      const len = Math.hypot(bx - ax, by - ay), steps = Math.max(1, Math.ceil(len / 2));
+      let runStart = -1;
+      for (let k = 0; k <= steps + 1; k++) {
+        let open = k > steps; // sentinel closes the last run
+        if (!open) {
+          const t = k / steps, x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
+          for (const o of ps) if (this._distToPassage(o, x, y) < o.hw) { open = true; break; }
+        }
+        if (!open) { if (runStart < 0) runStart = k; continue; }
+        if (runStart >= 0 && k - 1 > runStart) {
+          const t0 = runStart / steps, t1 = (k - 1) / steps;
+          segs.push(ax + (bx - ax) * t0, ay + (by - ay) * t0, ax + (bx - ax) * t1, ay + (by - ay) * t1);
+          segPoly.push(bi);
+        }
+        runStart = -1;
+      }
+    }
+    if (!ps) return;
+    // side walls: the centre line shifted by +-hw, clipped to the footprint
+    for (const o of ps) {
+      const pts = o.pts;
+      for (let i = 0; i + 3 < pts.length; i += 2) {
+        const dx = pts[i + 2] - pts[i], dy = pts[i + 3] - pts[i + 1], len = Math.hypot(dx, dy);
+        if (len < 1) continue;
+        const nx = -dy / len, ny = dx / len;
+        for (const side of [-1, 1]) {
+          const ox = nx * o.hw * side, oy = ny * o.hw * side;
+          const steps = Math.max(1, Math.ceil(len / 2));
+          let start = -1;
+          for (let k = 0; k <= steps; k++) {
+            const t = k / steps, x = pts[i] + dx * t + ox, y = pts[i + 1] + dy * t + oy;
+            let inside = this._pointInBuilding(bi, x, y);
+            if (inside) for (const o2 of ps) if (this._distToPassage(o2, x, y) < o2.hw - 1.5) { inside = false; break; } // inner side of a bend / another corridor is open
+            if (inside && start < 0) start = k;
+            if ((!inside || k === steps) && start >= 0) {
+              const e = inside ? k : k - 1;
+              if (e > start) {
+                const t0 = Math.max(0, start - 0.5) / steps, t1 = Math.min(steps, e + 0.5) / steps;
+                segs.push(pts[i] + dx * t0 + ox, pts[i + 1] + dy * t0 + oy, pts[i] + dx * t1 + ox, pts[i + 1] + dy * t1 + oy);
+                segPoly.push(bi);
+              }
+              start = -1;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /** True when (x, y) is inside a tunnel or a passage corridor (the roof above is a building or the ground). */
+  isCovered(x, y) { return (this.flagsAt(x, y) & F_PASS) !== 0; }
+
   // ---------------- building collision ----------------
   _buildSegments() {
     const segs = [];
     const segPoly = [];
-    this.map.buildings.forEach((b, bi) => {
-      const n = (b.length - 1) / 2;
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n;
-        segs.push(b[1 + i * 2], b[2 + i * 2], b[1 + j * 2], b[2 + j * 2]);
-        segPoly.push(bi);
-      }
-    });
+    this.map.buildings.forEach((b, bi) => this._addBuildingSegs(bi, b, segs, segPoly));
     this.segs = new Float32Array(segs);
     this.segPoly = new Int32Array(segPoly);
     this.sw = Math.ceil(this.W / SEG_CELL);

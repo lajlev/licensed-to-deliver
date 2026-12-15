@@ -204,9 +204,11 @@ async function speedingSetup(page, speedFactor = 1.9, halt = false, noTix = fals
   const fled = await until(page, () => window.__police.state().level >= 1, null, 30000);
   r = await E(page, () => ({ st: window.__police.state(), stop: window.PT.log.stop.map((e) => e.state) }));
   check('driving away from a traffic stop starts a hunt (level 1)', fled && r.stop.includes('fled'), r);
-  await E(page, () => { window.__police.noBust = true; window.PT.P.addHeat(5, 'fleeStop'); window.PT.drive.spd = 18; });
+  // The flee drive heads straight on and can leave the map edge (no drive nodes there to spawn patrols on), so measure the
+  // level-2 chase back at the start of the test road in the middle of the city.
+  await E(page, () => { const T = window.PT, rd = T.road(); window.__police.noBust = true; T.place(rd.x, rd.y, rd.ang, 18); T.drive.ang = rd.ang; T.P.addHeat(5, 'fleeStop'); T.drive.spd = 18; });
   await page.waitForTimeout(7000);
-  r = await E(page, () => ({ st: window.__police.state(), heat: window.PT.ctx.state.heat, units: window.PT.g.vehicles.filter((v) => v.driver === 'police').length }));
+  r = await E(page, () => ({ st: window.__police.state(), heat: window.PT.ctx.state.heat, units: window.PT.g.vehicles.filter((v) => v.driver === 'police').length, at: [Math.round(window.PT.g.player.px), Math.round(window.PT.g.player.py)] }));
   check('default game: the hunt caps at level 2 (no roadblock, no helicopter)', r.st.level === 2 && r.heat < 3 && r.st.blocks === 0 && !r.st.heli, r);
   check('default game: two patrols chasing at level 2', r.st.chasers >= 1 && r.st.chasers <= 2, r.st);
   check('default game: the heat panel shows during a hunt', await E(page, () => window.__game.scene.getScene('HUD').heatLabel.visible === true));

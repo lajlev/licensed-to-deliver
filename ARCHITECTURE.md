@@ -34,7 +34,8 @@ node scripts/fetch-places.mjs aarhus   # optional: suburb/neighbourhood place no
 - `scripts/cities.mjs`: bounding box per city.
 - `scripts/landmarks.mjs`: curated real places (ARoS, Dokk1, Rådhus, Domkirken, Den Gamle By, Godsbanen, Aarhus H, Salling, Bruuns Galleri, Aarhus Street Food, Train, Havnebad, Tivoli Friheden, Ceres Park, Latinerkvarteret, Aarhus Ø, the container harbour docks, the hospital, the police HQ, plus streets such as Mejlgade, Jægergårdsgade, Randersvej, Ringgaden, Åboulevarden and Strøget). Each one is matched by OSM name where possible; otherwise it uses approximate coordinates (the build log prints `osm`, `osm-street` or `approx`). It also has a blocklist of non-Danish chains, which are dropped from the POIs.
 - Map JSON (all coordinates are integer **world px**, `scale` = 8 px per metre, origin at the north-west corner, y points down):
-  - `roads: [kind, widthPx, flags(1=bridge), x0,y0,x1,y1…]`, where kind is an index into `roadKinds` (`major, tertiary, minor, service, pedestrian, footway, cycleway, busway`)
+  - `roads: [kind, widthPx, flags, x0,y0,x1,y1…]`, where kind is an index into `roadKinds` (`major, tertiary, minor, service, pedestrian, footway, cycleway, busway`) and flags is a bit set: 1 bridge, 2 tunnel (`tunnel=yes|covered|culvert`), 4 building passage (`tunnel=building_passage`). Tunnel and passage ways are part of the roads and of the drive/walk/bike graphs (they used to be dropped)
+  - `passages: [[widthPx, buildingIdx, x0,y0,x1,y1…]]`: a road/path polyline (just before the facade to just after it) running through one footprint. Detected in `build-map.mjs` ("passages" section): every walkable/drivable way (not bridges, not `indoor`) is sampled every 1.5 m; a run inside one footprint counts when the way is tagged (`tunnel`, `building_passage`, `covered=yes`, `layer<0`: one sample is enough) or, untagged, spans >= 4 samples that are >= 1.25 m inside the footprint. Aarhus: 412 passages through 277 buildings; Oslo: 572 through 314. About 14 / 21 KB of JSON
   - `buildings: [cls, x0,y0,…]` (cls 0 normal, 1 church, 2 public/culture, 3 industrial/commercial)
   - `water`, `sea`, `islands: [x0,y0,…]` polygons (the sea is built from coastline ways, closed along the bbox edge), `waterLines: [widthPx, x0,y0,…]`
   - `green: [kind, x0,y0,…]` (park, pitch, forest, cemetery, harbour)
@@ -46,6 +47,15 @@ node scripts/fetch-places.mjs aarhus   # optional: suburb/neighbourhood place no
   - `bikeLanes: [type, x0,y0,...]` (0 cycleway, 1 track, 2 lane, 3 shared) and `bike`: graph of cycle infrastructure (components >= 6 nodes)
   - `drive`, `walk`: graphs `{ n: [x0,y0,…], e: [a, b, oneway, widthPx, …] }` (only the largest connected component is kept). `drive.s` is a string with one base-36 char per drive edge: speed limit in km/h divided by 10
   - `busStops`, `busRoutes`, `trafficSignals` (flat `[x,y,node,…]`), `taxiStands`, `vehicleShops`: see **Realistic mode & options**
+
+## Passages and tunnels
+
+Where a road or path runs through a building (gateway, bridging building, covered passage) or a tunnel, the player, traffic and pedestrians can pass. Data: `map.passages` and road flags 2 / 4 (see Map JSON above).
+
+- **Collision (`World._buildPassages`, `_addBuildingSegs`)**, computed once at load: for each passage the corridor (half width `hw = clamp(w/2, 12, 60) + 8` px around the centre line) is open ground: `F_BUILD` is cleared in the occupancy grid and `F_PASS` set (`world.isCovered(x, y)`; tunnel roads get `F_PASS` too), the facade edges are cut where they cross the corridor, and two virtual side walls (the centre line shifted by +-hw, clipped to the footprint, skipping the inner side of bends and other corridors) keep actors in the corridor. The rest of the footprint stays solid; `pushOut`, `isBuilding`, `lineOfSight` and everything built on them (traffic, pedestrians, police, player) work unchanged, with no per-frame allocation. `world.passages` = `[{ bi, hw, pts }]`, `world.passageBuildings` = Set of footprint indices. Only inside footprints is a tunnel walled: outside buildings an actor can still leave a tunnel sideways onto the ground above it.
+- **Rendering (`MapRenderer`)**: footprints in `passageBuildings` are not baked into the chunk textures. Each gets its own small RenderTexture roof (`ovl` id `b<idx>`, depth 24: above vehicles and effects, below world labels) and the chunk shows a dark floor plus the road underneath. Tunnel roads (flag 2) are cut into pieces of about 60 m, each with a ground / water / park coloured cover RenderTexture (`t<n>`) with the surface roads and footprints erased from it. Overlays are created when a chunk needing them is baked and destroyed with the last such chunk (about 50 in the Aarhus centre, a few KB each). Footprints over 1800 px a side (1 in Aarhus, 3 in Oslo) stay baked in the chunk: passable but not see-through.
+- **Fade**: `mapRenderer.update(camera, actor, dt)` (called by GameScene with `player.vehicle || player`) fades the roof of the building whose corridor the actor is in, or the tunnel piece the actor is in, to alpha 0.4 (exponential, about 0.25 s, real time), and a faint dark screen tint (0.1 under a building, 0.22 in a tunnel). Other vehicles and pedestrians under a roof show through the same way. `mapRenderer.coverState = { covered, tint }` and `mapRenderer.ovl` are handy in tests.
+- **Tests**: `scripts/passage-test.mjs` (suite `passages`): walks, rides and drives through real passages and tunnels in both cities, asserts no stop, far side reached, never inside a solid building, roof alpha dips and recovers, rest of the footprint solid, fps >= 80; screenshots to `screenshots/passages/`.
 
 ## Cities (Aarhus, Oslo)
 
@@ -71,9 +81,9 @@ src/
   data/vehicles.js        vehicle types + paint colours
   data/contacts.js        mission contacts per city
   data/shop.js            fun-stuff shop items per city
-  world/World.js          occupancy grid, building collision (pushOut), surfaces, LOS, road graphs + A*
+  world/World.js          occupancy grid, building collision (pushOut; passages through buildings are open), surfaces, LOS, road graphs + A*
   world/HomeMarker.js     world marker at the home door
-  world/MapRenderer.js    on-demand baked 1024px chunks (pooled RenderTextures) + 'minimap' texture
+  world/MapRenderer.js    on-demand baked 1024px chunks (pooled RenderTextures) + 'minimap' texture + see-through roofs / tunnel covers (see Passages and tunnels)
   world/textures.js       programmatic textures (vehicles, characters, pedestrians, particles, arrow)
   world/effects.js        smoke, fire, explosion, splash particles
   entities/Vehicle.js     arcade physics, damage, burn -> explode, sink; collideVehicles()
@@ -117,7 +127,7 @@ Construction order: economy, police, missions, traffic, roadside. Update order: 
 | field | meaning |
 |---|---|
 | `scene` | GameScene (Phaser scene for `add`, `time`, `cameras`) |
-| `world` | World: `pushOut`, `surfaceAt`, `isBuilding`, `isWater`, `isRoad`, `lineOfSight`, `findFreeSpot`, `landmark(id)`, `pois`, `drive`/`walk` graphs |
+| `world` | World: `pushOut`, `surfaceAt`, `isBuilding`, `isWater`, `isRoad`, `isCovered` (inside a tunnel or passage corridor), `passages`, `passageBuildings`, `lineOfSight`, `findFreeSpot`, `landmark(id)`, `pois`, `drive`/`walk` graphs |
 | `state` | `session.state` |
 | `city` | entry from data/cities.js |
 | `player` | Player: `px, py, vx, vy, vehicle, capacity, health, maxHealth, dead, respawn(x,y)` |

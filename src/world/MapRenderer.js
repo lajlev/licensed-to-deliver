@@ -9,7 +9,19 @@ import { DEPTH, PX } from '../config.js';
 // the footprint's oriented bounding box and clipped to the polygon; overlays (map.landmarkOverlays) are stamped by
 // coordinate. Clipped sprites are baked once to canvas textures `lmclip-*` and drawn into the chunk RenderTexture.
 
+// Passages (map.passages) and tunnels (roads with flag 2): buildings that contain a passage are NOT baked into the chunk
+// textures. Each gets its own small RenderTexture "roof" (id b<idx>) drawn above the entities (ROOF_DEPTH), and every tunnel is
+// split into short pieces that each get a ground-coloured "cover" RenderTexture (id t<n>), with surface roads and footprints
+// erased from it. Under the roof, the chunk shows a dark floor plus the road. update(camera, actor, dt) fades a roof/cover to
+// LOW_ALPHA while the actor (player or the vehicle they drive) is inside that building's corridor / that tunnel piece, and
+// fades a faint dark screen tint in. Overlays are created when a chunk that needs them is baked and destroyed with the last chunk.
+
 const CHUNK = 1024;
+const ROOF_DEPTH = 24; // above vehicles (10) and effects (20), below world labels (30)
+const LOW_ALPHA = 0.4;
+const FADE_RATE = 9; // 1/s, exponential
+const PIECE_LEN = 480; // px: tunnels are cut into covers of about 60 m
+const MAX_ROOF_SIDE = 1800, MAX_ROOF_AREA = 2.2e6; // bigger footprints stay baked into the chunks (still passable, not see-through)
 // Each chunk texture is baked PAD px larger on every side, so neighbouring chunks overlap and the bilinear-filtered
 // edge texels (fractional camera scroll/zoom) never blend with transparent/background pixels (1px dark seam).
 const PAD = 2;
@@ -75,7 +87,11 @@ export class MapRenderer {
     this.rows = Math.ceil(world.H / CHUNK);
     this._index();
     this.g = scene.make.graphics({ x: 0, y: 0 }, false);
-    this.active = new Map(); // key -> { rt, key, lastUsed }
+    this.active = new Map(); // key -> { rt, key, lastUsed, ovs: [overlay ids] }
+    this.ovl = new Map(); // overlay id -> { id, rt, refs: Set(chunk key), alpha, kind, bi | piece, x0, y0, x1, y1 }
+    this._tint = scene.add.rectangle(0, 0, 10, 10, 0x070a12, 1).setOrigin(0.5).setDepth(ROOF_DEPTH + 0.5).setVisible(false).setAlpha(0);
+    this._tintA = 0;
+    this._lastT = 0;
     this.pool = [];
     this.frame = 0;
   }
@@ -115,6 +131,61 @@ export class MapRenderer {
     this.roadRank = (k) => order.indexOf(k);
     for (const list of this.idx.roads) list.sort((a, b) => this.roadRank(m.roads[a][0]) - this.roadRank(m.roads[b][0]));
     this._prepBuildings();
+    this._indexOverlays();
+  }
+
+  // Passage buildings that get a see-through roof overlay, tunnel pieces that get a cover; both indexed per chunk.
+  _indexOverlays() {
+    const m = this.map, world = this.world;
+    const hidden = new Set();
+    for (const o of m.landmarkOverlays || []) for (const bi of o.hide || []) hidden.add(bi);
+    this.ovB = new Set();
+    this.idx.ovB = Array.from({ length: this.cols * this.rows }, () => []);
+    for (const bi of world.passageBuildings || []) {
+      if (hidden.has(bi)) continue;
+      const b = m.buildings[bi];
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let k = 1; k < b.length; k += 2) { if (b[k] < x0) x0 = b[k]; if (b[k] > x1) x1 = b[k]; if (b[k + 1] < y0) y0 = b[k + 1]; if (b[k + 1] > y1) y1 = b[k + 1]; }
+      const w = x1 - x0 + 8, h = y1 - y0 + 8;
+      if (w > MAX_ROOF_SIDE || h > MAX_ROOF_SIDE || w * h > MAX_ROOF_AREA) continue;
+      this.ovB.add(bi);
+      this._chunksOf(x0 - 8, y0 - 8, x1 + 8, y1 + 8, (key) => this.idx.ovB[key].push(bi));
+    }
+    // tunnel pieces
+    this.pieces = [];
+    this.idx.tun = Array.from({ length: this.cols * this.rows }, () => []);
+    m.roads.forEach((f, ri) => {
+      if (!(f[2] & 2)) return;
+      const hw = f[1] / 2;
+      let cur = [f[3], f[4]], len = 0;
+      const flush = () => { if (cur.length >= 4) this._addPiece(ri, hw, cur); };
+      for (let i = 5; i + 1 < f.length; i += 2) {
+        len += Math.hypot(f[i] - cur[cur.length - 2], f[i + 1] - cur[cur.length - 1]);
+        cur.push(f[i], f[i + 1]);
+        if (len >= PIECE_LEN) { flush(); cur = [f[i], f[i + 1]]; len = 0; }
+      }
+      flush();
+    });
+  }
+
+  _chunksOf(x0, y0, x1, y1, fn) {
+    const c0 = Math.max(0, Math.floor(x0 / CHUNK)), c1 = Math.min(this.cols - 1, Math.floor(x1 / CHUNK));
+    const r0 = Math.max(0, Math.floor(y0 / CHUNK)), r1 = Math.min(this.rows - 1, Math.floor(y1 / CHUNK));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) fn(r * this.cols + c);
+  }
+
+  _addPiece(ri, hw, pts) {
+    const pad = hw + 6 * PX;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k < pts.length; k += 2) { if (pts[k] < x0) x0 = pts[k]; if (pts[k] > x1) x1 = pts[k]; if (pts[k + 1] < y0) y0 = pts[k + 1]; if (pts[k + 1] > y1) y1 = pts[k + 1]; }
+    x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); x1 = Math.ceil(x1 + pad); y1 = Math.ceil(y1 + pad);
+    const id = this.pieces.length;
+    // what lies above the tunnel: sea / lake, park, or plain ground
+    const mx = pts[pts.length >> 1 & ~1], my = pts[(pts.length >> 1 & ~1) + 1];
+    const fl = this.world.flagsAt(mx, my);
+    const col = fl & 4 ? PALETTE.water : fl & 8 ? PALETTE.green[0] : PALETTE.ground;
+    this.pieces.push({ ri, hw, pts: Float32Array.from(pts), x0, y0, x1, y1, col });
+    this._chunksOf(x0, y0, x1, y1, (key) => this.idx.tun[key].push(id));
   }
 
   // Oriented bounding box, area and style per building (computed once).
@@ -164,9 +235,144 @@ export class MapRenderer {
     this.stamp = null;
   }
 
-  /** Call every frame from the Game scene. */
-  update(camera) {
+  // ---- see-through roofs and tunnel covers ----
+  _ref(id, key) {
+    let o = this.ovl.get(id);
+    if (!o) { o = this._makeOverlay(id); this.ovl.set(id, o); }
+    o.refs.add(key);
+    return id;
+  }
+
+  _unref(ch) {
+    for (const id of ch.ovs) {
+      const o = this.ovl.get(id);
+      if (!o) continue;
+      o.refs.delete(ch.key);
+      if (!o.refs.size) { o.rt.destroy(); this.ovl.delete(id); }
+    }
+  }
+
+  _makeOverlay(id) {
+    const g = this.g, kind = id[0], n = +id.slice(1);
+    let x0, y0, x1, y1, piece = null;
+    if (kind === 'b') {
+      const b = this.map.buildings[n];
+      x0 = Infinity; y0 = Infinity; x1 = -Infinity; y1 = -Infinity;
+      for (let k = 1; k < b.length; k += 2) { if (b[k] < x0) x0 = b[k]; if (b[k] > x1) x1 = b[k]; if (b[k + 1] < y0) y0 = b[k + 1]; if (b[k + 1] > y1) y1 = b[k + 1]; }
+      x0 = Math.floor(x0) - 4; y0 = Math.floor(y0) - 4; x1 = Math.ceil(x1) + 4; y1 = Math.ceil(y1) + 4;
+    } else { piece = this.pieces[n]; ({ x0, y0, x1, y1 } = piece); }
+    const rt = this.scene.add.renderTexture(x0, y0, x1 - x0, y1 - y0).setOrigin(0, 0).setDepth(ROOF_DEPTH);
+    g.clear();
+    if (kind === 'b') {
+      this._drawRoofs(g, [n]);
+      rt.draw(g, -x0, -y0);
+      this._landmarkRoofs(rt, g, [n], x0, y0);
+    } else {
+      this._drawCover(rt, g, piece);
+    }
+    g.clear();
+    return { id, rt, refs: new Set(), alpha: 1, kind, n, piece, x0, y0, x1, y1 };
+  }
+
+  // Ground-coloured strip over the tunnel (with a darker retaining-wall edge); surface roads and footprints are erased from it.
+  _drawCover(rt, g, p) {
+    const { x0, y0 } = p, pts = p.pts, w = p.hw * 2 + 4 * PX;
+    const poly = (arr, lw, col, a) => {
+      g.lineStyle(lw, col, a);
+      g.beginPath();
+      g.moveTo(arr[0] - x0, arr[1] - y0);
+      for (let i = 2; i < arr.length; i += 2) g.lineTo(arr[i] - x0, arr[i + 1] - y0);
+      g.strokePath();
+      g.fillStyle(col, a);
+      for (let i = 0; i < arr.length; i += 2) g.fillCircle(arr[i] - x0, arr[i + 1] - y0, lw / 2);
+    };
+    poly(pts, w + 6, shade(p.col, 0.7), 1);
+    poly(pts, w, p.col, 1);
+    rt.draw(g);
+    g.clear();
+    // erase what lies on top of the tunnel: footprints (their own roof overlay or chunk roof shows through) and surface roads
+    const m = this.map;
+    g.fillStyle(0xffffff, 1);
+    const seenB = new Set();
+    this._chunksOf(p.x0, p.y0, p.x1, p.y1, (key) => {
+      for (const i of this.idx.buildings[key]) {
+        if (seenB.has(i)) continue;
+        seenB.add(i);
+        const b = m.buildings[i];
+        let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+        for (let k = 1; k < b.length; k += 2) { if (b[k] < bx0) bx0 = b[k]; if (b[k] > bx1) bx1 = b[k]; if (b[k + 1] < by0) by0 = b[k + 1]; if (b[k + 1] > by1) by1 = b[k + 1]; }
+        if (bx1 < p.x0 || bx0 > p.x1 || by1 < p.y0 || by0 > p.y1) continue;
+        g.beginPath();
+        g.moveTo(b[1] - x0, b[2] - y0);
+        for (let k = 3; k < b.length; k += 2) g.lineTo(b[k] - x0, b[k + 1] - y0);
+        g.closePath();
+        g.fillPath();
+      }
+    });
+    rt.erase(g);
+    g.clear();
+    const seenR = new Set();
+    this._chunksOf(p.x0, p.y0, p.x1, p.y1, (key) => {
+      for (const i of this.idx.roads[key]) {
+        if (seenR.has(i)) continue;
+        seenR.add(i);
+        const f = m.roads[i];
+        if (f[2] & 6) continue; // other tunnels / passages stay covered
+        const lw = DRIVE_KINDS.has(f[0]) && f[0] !== 3 ? f[1] + 4.5 * PX : f[1];
+        g.lineStyle(lw, 0xffffff, 1);
+        g.beginPath();
+        g.moveTo(f[3] - x0, f[4] - y0);
+        for (let k = 5; k < f.length; k += 2) g.lineTo(f[k] - x0, f[k + 1] - y0);
+        g.strokePath();
+      }
+    });
+    rt.erase(g);
+    g.clear();
+  }
+
+  /** Fade roofs / covers around `actor` ({x, y}: the player or their vehicle) and the dark tunnel tint. */
+  _fade(camera, actor, dt) {
+    const world = this.world;
+    const covered = actor ? world.isCovered(actor.x, actor.y) : false;
+    let tint = 0;
+    const k = 1 - Math.exp(-FADE_RATE * dt);
+    for (const o of this.ovl.values()) {
+      let target = 1;
+      if (covered && actor.x >= o.x0 && actor.x <= o.x1 && actor.y >= o.y0 && actor.y <= o.y1) {
+        if (o.kind === 'b') {
+          if (world._pointInBuilding(o.n, actor.x, actor.y)) { target = LOW_ALPHA; tint = Math.max(tint, 0.1); }
+        } else if (this._nearPiece(o.piece, actor.x, actor.y)) { target = LOW_ALPHA; tint = Math.max(tint, 0.22); }
+      }
+      if (o.alpha === target) continue;
+      o.alpha += (target - o.alpha) * k;
+      if (Math.abs(o.alpha - target) < 0.01) o.alpha = target;
+      o.rt.setAlpha(o.alpha);
+    }
+    this._tintA += (tint - this._tintA) * k;
+    if (Math.abs(this._tintA - tint) < 0.004) this._tintA = tint;
+    if (this._tintA > 0) {
+      const v = camera.worldView;
+      this._tint.setVisible(true).setPosition(v.centerX, v.centerY).setSize(v.width + 64, v.height + 64).setAlpha(this._tintA);
+    } else if (this._tint.visible) this._tint.setVisible(false);
+    this.coverState = { covered, tint: this._tintA };
+  }
+
+  _nearPiece(p, x, y) {
+    const pts = p.pts, lim = (p.hw + 1.5 * PX) ** 2;
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const ax = pts[i], ay = pts[i + 1], dx = pts[i + 2] - ax, dy = pts[i + 3] - ay, l2 = dx * dx + dy * dy || 1;
+      let t = ((x - ax) * dx + (y - ay) * dy) / l2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const ex = ax + t * dx - x, ey = ay + t * dy - y;
+      if (ex * ex + ey * ey <= lim) return true;
+    }
+    return false;
+  }
+
+  /** Call every frame from the Game scene. `actor` = the player or the vehicle they drive; dt in real seconds. */
+  update(camera, actor = null, dt = 1 / 60) {
     this.frame++;
+    this._fade(camera, actor, Math.min(0.1, dt));
     const view = camera.worldView;
     const margin = 256;
     const c0 = Math.max(0, Math.floor((view.x - margin) / CHUNK)), c1 = Math.min(this.cols - 1, Math.floor((view.right + margin) / CHUNK));
@@ -190,6 +396,7 @@ export class MapRenderer {
       for (const ch of sorted.slice(0, this.active.size - POOL_MAX)) {
         if (ch.lastUsed === this.frame) continue;
         this.active.delete(ch.key);
+        this._unref(ch);
         ch.rt.setVisible(false);
         this.pool.push(ch.rt);
       }
@@ -230,10 +437,14 @@ export class MapRenderer {
     rt.draw(g, -ox, -oy);
     this._overlays(rt, key, ox, oy);
     g.clear();
-    this._drawRoofs(g, key);
+    const roofs = this.idx.buildings[key].filter((i) => !this.ovB.has(i)); // passage buildings are drawn by their own overlay
+    this._drawRoofs(g, roofs);
     rt.draw(g, -ox, -oy);
-    this._landmarkRoofs(rt, g, key, ox, oy);
-    this.active.set(key, { rt, key, lastUsed: this.frame });
+    this._landmarkRoofs(rt, g, roofs, ox, oy);
+    const ovs = [];
+    for (const bi of this.idx.ovB[key]) ovs.push(this._ref('b' + bi, key));
+    for (const pi of this.idx.tun[key]) ovs.push(this._ref('t' + pi, key));
+    this.active.set(key, { rt, key, lastUsed: this.frame, ovs });
     this.bakeStats = this.bakeStats || { n: 0, total: 0, max: 0 };
     const dt = performance.now() - t0;
     this.bakeStats.n++; this.bakeStats.total += dt; if (dt > this.bakeStats.max) this.bakeStats.max = dt;
@@ -291,10 +502,14 @@ export class MapRenderer {
     for (const i of I.islands[key]) this._poly(g, m.islands[i], 0);
     for (const i of I.waterLines[key]) { const f = m.waterLines[i]; this._line(g, f, 1, f[0], PALETTE.water); }
 
+    // dark floor under passage buildings (their roof is a separate overlay), so the footprint reads as covered ground
+    g.fillStyle(0x625b4f, 1);
+    for (const i of I.ovB[key]) this._poly(g, m.buildings[i], 1);
     const roads = I.roads[key].map((i) => m.roads[i]);
+    roads.sort((a, b) => ((b[2] & 6) ? 1 : 0) - ((a[2] & 6) ? 1 : 0)); // tunnels and passages first: surface roads draw over them
     // sidewalks + kerbs under drivable roads
-    for (const f of roads) if (DRIVE_KINDS.has(f[0]) && f[0] !== 3) this._line(g, f, 3, f[1] + 4.5 * PX, PALETTE.kerb);
-    for (const f of roads) if (DRIVE_KINDS.has(f[0]) && f[0] !== 3) this._line(g, f, 3, f[1] + 4 * PX, PALETTE.sidewalk);
+    for (const f of roads) if (DRIVE_KINDS.has(f[0]) && f[0] !== 3 && !(f[2] & 6)) this._line(g, f, 3, f[1] + 4.5 * PX, PALETTE.kerb);
+    for (const f of roads) if (DRIVE_KINDS.has(f[0]) && f[0] !== 3 && !(f[2] & 6)) this._line(g, f, 3, f[1] + 4 * PX, PALETTE.sidewalk);
     for (const f of roads) {
       const k = f[0];
       let col;
@@ -303,9 +518,10 @@ export class MapRenderer {
       else if (k === 6) col = PALETTE.cycleway;
       else if (k === 7) col = PALETTE.busway;
       else col = PALETTE.asphalt[k];
+      if (f[2] & 6) { this._line(g, f, 3, f[1] + PX * 0.8, 0x2a2824); col = shade(col, 0.62); } // tunnel / passage: dark road with walls
       this._line(g, f, 3, f[1], col);
     }
-    for (const f of roads) if (f[0] <= 1 && f[1] >= 10 * PX) this._dashes(g, f, 3, PALETTE.dash);
+    for (const f of roads) if (f[0] <= 1 && f[1] >= 10 * PX) this._dashes(g, f, 3, (f[2] & 6) ? 0x9a9686 : PALETTE.dash);
 
     // building shadows (length by levels; landmarks a bit longer)
     const blds = I.buildings[key];
@@ -393,8 +609,8 @@ export class MapRenderer {
   }
 
   // ordinary building roofs (landmark footprints are drawn later as sprites)
-  _drawRoofs(g, key) {
-    const m = this.map, blds = this.idx.buildings[key];
+  _drawRoofs(g, blds) {
+    const m = this.map;
     const o = this.obb;
     for (const i of blds) {
       const b = m.buildings[i];
@@ -543,9 +759,8 @@ export class MapRenderer {
     return c;
   }
 
-  _landmarkRoofs(rt, g, key, ox, oy) {
+  _landmarkRoofs(rt, g, blds, ox, oy) {
     if (!this.lmOf.size) return;
-    const blds = this.idx.buildings[key];
     let any = false;
     for (const i of blds) {
       if (!this.lmOf.has(i)) continue;
@@ -608,6 +823,9 @@ export class MapRenderer {
   }
 
   destroy() {
+    for (const o of this.ovl.values()) o.rt.destroy();
+    this.ovl.clear();
+    this._tint.destroy();
     for (const ch of this.active.values()) ch.rt.destroy();
     for (const rt of this.pool) rt.destroy();
     this.g.destroy();
