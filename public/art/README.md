@@ -1,4 +1,4 @@
-# Aarhus Express art
+# Licensed to Deliver art
 
 Original artwork generated for the game. Images were made with the OpenAI Images API. The Gemini API key in the environment was rejected (API_KEY_INVALID), so no Gemini/Imagen images were used.
 Transparent sprites use `gpt-image-1.5` (`background: transparent`; `gpt-image-2` does not support transparency). Tiles, key art and portraits use `gpt-image-2`.

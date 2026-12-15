@@ -1,6 +1,6 @@
 ---
 name: aarhus-missions
-description: "Implement Aarhus Express jobs, missions and TaskBoard behavior."
+description: "Implement Licensed to Deliver jobs, missions and TaskBoard behavior."
 tools: Read, Glob, Grep, Bash, Edit, Write
 ---
 

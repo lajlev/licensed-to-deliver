@@ -1,6 +1,6 @@
 ---
 name: aarhus-home-vehicles
-description: "Implement Aarhus Express rent, home, shops and vehicle services."
+description: "Implement Licensed to Deliver rent, home, shops and vehicle services."
 tools: Read, Glob, Grep, Bash, Edit, Write
 ---
 

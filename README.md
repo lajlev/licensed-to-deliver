@@ -1,4 +1,6 @@
-# Lillefar: Aarhus Express
+# Licensed to Deliver (formerly Aarhus Express)
+
+Play it: https://lajlev.github.io/licensed-to-deliver/
 
 An original top-down open-city courier game set in central Aarhus or central Oslo (pick the city on the first screen; Aarhus is the default). The maps are generated from OpenStreetMap (`public/maps/aarhus.json`, `public/maps/oslo.json`). Oslo adds trams as bus-like routes, Norwegian shops, venues and company names, and its own landmark rooftop art. Add a city: bbox in `scripts/cities.mjs`, `scripts/landmarks-<id>.mjs`, `npm run fetch-map -- --city <id>`, `fetch-transport`, `build-map`, then an entry in `src/data/cities.js` plus per-city data (see ARCHITECTURE.md, "Cities"). Built with Phaser 3.80.1 and Vite.
 
@@ -81,4 +83,4 @@ These use mocked media/Web Audio APIs; they do not prove live stream availabilit
 
 ## Credits
 
-Made by [lillefar.dk](https://lillefar.dk/side-quests/aarhus-express). The title screen shows a clickable "Made by lillefar.dk" credit (bottom-left, opens the side quest page in a new tab), and `index.html` carries a crawlable link plus `<meta name="author">`.
+Made by [lillefar.dk](https://lillefar.dk/side-quests/licensed-to-deliver). The title screen shows a clickable "Made by lillefar.dk" credit (bottom-left, opens the side quest page in a new tab), and `index.html` carries a crawlable link plus `<meta name="author">`.

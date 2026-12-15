@@ -1,6 +1,6 @@
-# Aarhus Express team
+# Licensed to Deliver team
 
-Aarhus Express is a Phaser 3 and Vite courier game on an OpenStreetMap extract of central Aarhus. The lead owns the game loop, saves, options and event contract. Systems own their gameplay state and expose it through events and documented public methods. Scenes display it and handle their assigned controls. [Architecture and file ownership](ARCHITECTURE.md#file-ownership), [repository rules](AGENTS.md), [game and controls](README.md).
+Licensed to Deliver is a Phaser 3 and Vite courier game on an OpenStreetMap extract of central Aarhus. The lead owns the game loop, saves, options and event contract. Systems own their gameplay state and expose it through events and documented public methods. Scenes display it and handle their assigned controls. [Architecture and file ownership](ARCHITECTURE.md#file-ownership), [repository rules](AGENTS.md), [game and controls](README.md).
 
 ## Route each task
 

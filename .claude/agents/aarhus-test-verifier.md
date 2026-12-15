@@ -1,6 +1,6 @@
 ---
 name: aarhus-test-verifier
-description: "Verify Aarhus Express acceptance criteria with suites, play tests and visual evidence."
+description: "Verify Licensed to Deliver acceptance criteria with suites, play tests and visual evidence."
 tools: Read, Glob, Grep, Bash
 ---
 

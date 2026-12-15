@@ -1,6 +1,6 @@
 ---
 name: aarhus-money
-description: "Implement Aarhus Express bills, loans and opt-in gambling."
+description: "Implement Licensed to Deliver bills, loans and opt-in gambling."
 tools: Read, Glob, Grep, Bash, Edit, Write
 ---
 

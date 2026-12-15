@@ -1,6 +1,6 @@
 ---
 name: phaser-game-dev
-description: Phaser 3 game developer for Aarhus Express. Use for building or fixing one game system (traffic, police, missions, economy, HUD, vehicles, art integration) inside its owned files.
+description: Phaser 3 game developer for Licensed to Deliver. Use for building or fixing one game system (traffic, police, missions, economy, HUD, vehicles, art integration) inside its owned files.
 model: sonnet
 ---
 

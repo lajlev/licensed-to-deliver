@@ -1,6 +1,6 @@
 ---
 name: aarhus-hud-ui
-description: "Work on the Aarhus Express HUD, UI and scene presentation within assigned ownership."
+description: "Work on the Licensed to Deliver HUD, UI and scene presentation within assigned ownership."
 tools: Read, Glob, Grep, Bash, Edit, Write
 ---
 

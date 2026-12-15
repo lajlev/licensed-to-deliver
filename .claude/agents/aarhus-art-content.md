@@ -1,6 +1,6 @@
 ---
 name: aarhus-art-content
-description: "Produce original Aarhus Express assets and Aarhus-local content within assigned ownership."
+description: "Produce original Licensed to Deliver assets and Aarhus-local content within assigned ownership."
 tools: Read, Glob, Grep, Bash, Edit, Write, WebSearch, WebFetch
 ---
 

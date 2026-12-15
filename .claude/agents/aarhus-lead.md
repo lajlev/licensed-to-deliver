@@ -1,6 +1,6 @@
 ---
 name: aarhus-lead
-description: "Coordinate Aarhus Express work and integrate lead-owned changes."
+description: "Coordinate Licensed to Deliver work and integrate lead-owned changes."
 tools: Read, Glob, Grep, Bash, Edit, Write, Agent
 ---
 

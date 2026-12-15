@@ -1,4 +1,4 @@
-# AGENTS.md — Aarhus Express
+# AGENTS.md — Licensed to Deliver
 
 Instructions for AI coding agents (Codex, Claude Code and others) working in this repo. `CLAUDE.md` imports this file, so both tools follow the same rules. Edit this file, not `CLAUDE.md`.
 

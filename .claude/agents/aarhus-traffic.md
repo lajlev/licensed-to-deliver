@@ -1,6 +1,6 @@
 ---
 name: aarhus-traffic
-description: "Implement Aarhus Express traffic AI, signals, limits and pedestrian behavior."
+description: "Implement Licensed to Deliver traffic AI, signals, limits and pedestrian behavior."
 tools: Read, Glob, Grep, Bash, Edit, Write
 ---
 

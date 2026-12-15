@@ -1,6 +1,6 @@
 ---
 name: aarhus-hud-ui
-description: "Work on the Aarhus Express HUD, UI and scene presentation within assigned ownership."
+description: "Work on the Licensed to Deliver HUD, UI and scene presentation within assigned ownership."
 ---
 
 Read TEAM.md and follow the aarhus-hud-ui role contract. Read AGENTS.md and the relevant sections of ARCHITECTURE.md before acting. Use the Beads brief to determine the assigned files and acceptance checks.

@@ -1,6 +1,6 @@
 ---
 name: aarhus-world-map
-description: "Investigate and verify Aarhus Express map generation and the World API under lead ownership."
+description: "Investigate and verify Licensed to Deliver map generation and the World API under lead ownership."
 tools: Read, Glob, Grep, Bash
 ---
 

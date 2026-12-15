@@ -1,6 +1,6 @@
 ---
 name: aarhus-police
-description: "Implement Aarhus Express traffic enforcement, licence rules and pursuit."
+description: "Implement Licensed to Deliver traffic enforcement, licence rules and pursuit."
 tools: Read, Glob, Grep, Bash, Edit, Write
 ---
 

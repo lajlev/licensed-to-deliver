@@ -1,6 +1,6 @@
 ---
 name: aarhus-police
-description: "Implement Aarhus Express traffic enforcement, licence rules and pursuit."
+description: "Implement Licensed to Deliver traffic enforcement, licence rules and pursuit."
 ---
 
 Read TEAM.md and follow the aarhus-police role contract. Read AGENTS.md and the relevant sections of ARCHITECTURE.md before acting. Use the Beads brief to determine the assigned files and acceptance checks.

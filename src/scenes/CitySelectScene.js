@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { CITIES } from '../data/cities.js';
 import { FONT, GAME_W, GAME_H, TITLE } from '../config.js';
 
-const CREDIT_URL = 'https://lillefar.dk/side-quests/aarhus-express';
+const CREDIT_URL = 'https://lillefar.dk/side-quests/licensed-to-deliver';
 
 export class CitySelectScene extends Phaser.Scene {
   constructor() { super('CitySelect'); }
@@ -11,9 +11,10 @@ export class CitySelectScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#121722');
     this._backdrop();
     const [brand, sub] = TITLE.split(': ');
-    this.add.text(GAME_W / 2, 110, brand.toUpperCase(), { fontFamily: FONT, fontSize: '28px', color: '#9aa3b2', letterSpacing: 8 }).setOrigin(0.5);
-    this.add.text(GAME_W / 2, 165, sub, { fontFamily: FONT, fontSize: '64px', color: '#f2b134', fontStyle: 'bold' }).setOrigin(0.5);
-    this.add.text(GAME_W / 2, 225, 'Choose your city', { fontFamily: FONT, fontSize: '22px', color: '#c9d1dc' }).setOrigin(0.5);
+    this.add.text(GAME_W / 2, 92, brand.toUpperCase(), { fontFamily: FONT, fontSize: '28px', color: '#9aa3b2', letterSpacing: 8 }).setOrigin(0.5);
+    this.add.text(GAME_W / 2, 148, sub, { fontFamily: FONT, fontSize: '64px', color: '#f2b134', fontStyle: 'bold' }).setOrigin(0.5);
+    this.add.text(GAME_W / 2, 201, 'A mostly legal city courier game. Crime is optional.', { fontFamily: FONT, fontSize: '24px', color: '#f2b134', fontStyle: 'italic' }).setOrigin(0.5);
+    this.add.text(GAME_W / 2, 238, 'Choose your city', { fontFamily: FONT, fontSize: '22px', color: '#c9d1dc' }).setOrigin(0.5);
 
     this.index = Math.max(0, CITIES.findIndex((c) => c.available));
     const cw = 280, gap = 28, total = CITIES.length * cw + (CITIES.length - 1) * gap;
