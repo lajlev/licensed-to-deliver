@@ -15,8 +15,10 @@
 // The comfort and gambling options have a `group`, do not count as crime and do not change "Realistic courier: no crime".
 // (Bills and quick loans are NOT options: every game has them.)
 //
-// Police pursuit and heat are NOT an option of their own: they are active only when theft or
-// criminalMissions is on (pursuitEnabled()). With everything off, police only enforce traffic rules.
+// Police pursuit and heat are NOT an option of their own. EVERY game has a LIGHT hunt: serious traffic offences (fleeing a
+// traffic stop, extreme speeding, hit-and-run) raise heat up to wanted level 2 (patrol cars only, no roadblocks, no helicopter).
+// The FULL escalation (levels 3-5: roadblocks, helicopter, hideouts/repaint, big bust fine) needs a crime option: theft,
+// criminalMissions or mayhem (heavyPursuit()). Ordinary speeding and red lights only ever give bills.
 //
 // LEGACY SAVES: a save written before options existed has no `state.options`. loadSave() gives it all
 // three options ON (the old game) and sets `state.optionsLegacy = true`, so the continue screen can show
@@ -30,7 +32,7 @@ import { session } from './state.js';
 export const OPTION_INFO = [
   {
     id: 'theft', label: 'Vehicle theft', tag: 'Theft',
-    desc: 'Steal parked or driven vehicles with E. Every stolen vehicle offers a delivery order. Brings police heat.',
+    desc: 'Steal parked or driven vehicles with E. Every stolen vehicle offers a delivery order. Brings police heat, roadblocks and helicopters.',
   },
   {
     id: 'criminalMissions', label: 'Criminal missions', tag: 'Crime jobs',
@@ -38,7 +40,7 @@ export const OPTION_INFO = [
   },
   {
     id: 'mayhem', label: 'Mayhem', tag: 'Mayhem',
-    desc: 'Run over pedestrians and blow up cars with no penalty. Off: crashes can disable vehicles, injuries are fined.',
+    desc: 'Run over pedestrians, ram and blow up cars with no rating penalty, but the police hunt you for it (up to heat 5). Off: crashes can disable vehicles, injuries are fined.',
   },
   {
     id: 'infiniteMoney', label: 'Infinite money', tag: 'Cheat: infinite money', group: 'comfort',
@@ -50,11 +52,11 @@ export const OPTION_INFO = [
   },
   {
     id: 'noSpeedingTickets', label: 'No speeding tickets', tag: 'Cheat: no speeding tickets', group: 'comfort',
-    desc: 'Speed cameras and patrols never fine you for speeding.',
+    desc: 'Speed cameras and patrols never fine you for speeding, and speeding never starts a police hunt.',
   },
   {
     id: 'noRedLightTickets', label: 'No red-light tickets', tag: 'Cheat: no red-light tickets', group: 'comfort',
-    desc: 'Running a red light is never fined.',
+    desc: 'Running a red light is never fined, and never starts a police hunt.',
   },
   {
     id: 'gambling', label: 'Gambling', tag: 'Gambling', group: 'gambling',
@@ -83,9 +85,19 @@ export function crimeEnabled() {
   return opt('theft') || opt('criminalMissions');
 }
 
-/** Police heat / pursuit / roadblocks / busting are active only when crime is possible. */
+/** Police hunts exist in every game (the realistic game has the light version: see heavyPursuit()). */
 export function pursuitEnabled() {
-  return crimeEnabled();
+  return true;
+}
+
+/** The full escalation (wanted levels 3-5, roadblocks, helicopter, hideouts, repaint) needs a crime option: theft, criminalMissions or mayhem. */
+export function heavyPursuit() {
+  return opt('theft') || opt('criminalMissions') || opt('mayhem');
+}
+
+/** Highest wanted level: 5 with a crime option on, otherwise 2 (the light hunt of the realistic game). */
+export function maxWantedLevel() {
+  return heavyPursuit() ? 5 : 2;
 }
 
 /** True when every CRIME option is off: the default "Realistic courier: no crime" game (comfort options do not matter). */

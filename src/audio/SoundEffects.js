@@ -13,6 +13,7 @@ export class SoundEffects {
     this.audio = null;
     this.master = null;
     this.engine = null;
+    this.siren = null;
     this.noise = null;
     this.voices = new Set();
     this.volume = 0.55;
@@ -179,8 +180,36 @@ export class SoundEffects {
     this.engine = null;
   }
 
+  /** Subtle two-tone police siren while a patrol with lights is close (PoliceSystem.sirenLevel() 0..1). */
+  _updateSiren(now) {
+    const level = this.ctx.systems?.police?.sirenLevel?.() || 0;
+    if (level <= 0.02) { this._stopSiren(); return; }
+    if (!this.siren) {
+      const source = this.audio.createOscillator();
+      const gain = this.audio.createGain();
+      source.type = 'triangle';
+      gain.gain.value = 0;
+      source.connect(gain);
+      gain.connect(this.master);
+      source.start();
+      this.siren = { source, gain };
+    }
+    const hi = Math.floor(now * 1.6) % 2 === 0;
+    this.siren.source.frequency.setTargetAtTime(hi ? 880 : 660, now, 0.03);
+    this.siren.gain.gain.setTargetAtTime(0.022 * level, now, 0.1);
+  }
+
+  _stopSiren() {
+    if (!this.siren) return;
+    this.siren.source.stop();
+    this.siren.source.disconnect();
+    this.siren.gain.disconnect();
+    this.siren = null;
+  }
+
   _stopAll() {
     this._stopEngine();
+    this._stopSiren();
     for (const voice of this.voices) {
       voice.source.stop();
       this._release(voice);
@@ -192,6 +221,7 @@ export class SoundEffects {
     const distance = Math.hypot(p.px - this.lastX, p.py - this.lastY);
     this.lastX = p.px; this.lastY = p.py;
     if (!this._ready()) { this._stopAll(); this.stepDistance = 0; return; }
+    this._updateSiren(this.audio.currentTime);
     const v = p.vehicle;
     if (v && !v.def.cyclist && v.drivable && !p.dead) {
       if (!this.engine) this._startEngine();

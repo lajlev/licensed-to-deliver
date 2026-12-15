@@ -24,6 +24,7 @@ import { getContacts } from '../data/contacts.js';
 import { contactEnabled } from '../core/options.js';
 import { dayName } from '../systems/economy/HomeService.js';
 import { VEHICLES } from '../data/vehicles.js';
+import { drawPoliceLayer } from '../ui/policeLayer.js';
 
 export const CONTROLS = [
   ['W / Up', 'Walk / accelerate'],
@@ -380,6 +381,10 @@ export class OverlayScene extends Phaser.Scene {
       const q = P(u.x, u.y);
       g.fillStyle(C.blue, 1).fillCircle(q.x, q.y, 4).lineStyle(1.5, C.paper, 1).strokeCircle(q.x, q.y, 4);
     }
+    // police layer: last-seen zone, hideouts (P-hus), repaint shops, the pound, the helicopter (only while wanted / impounded)
+    const pol = g0.systems?.police;
+    const polLabels = drawPoliceLayer(g, pol, this.st.heat || 0, (wx, wy) => P(wx, wy), { rScale: mm.scale * k, time: this.time.now, s: 1.7 });
+    for (const lb of polLabels) this._t(lb.x, lb.y, lb.text, { head: true, size: 12, oy: 0.5, ox: lb.text === 'LAST SEEN' ? 0.5 : 0, color: lb.color === C.gold ? S.gold : lb.color === C.blue ? S.blue : lb.color === C.red ? S.red : S.orange, stroke: S.ink, strokeThickness: 3 });
     // target
     const tp = g0.systems?.missions?.targetPoint?.();
     if (tp) {
@@ -455,7 +460,7 @@ export class OverlayScene extends Phaser.Scene {
     } else this._t(px0 + 16, py0 + 16, 'No task pins yet.\nGigs appear around you.', { size: 14, color: S.muted });
     if (this.msg) this._t(px0 + 16, py0 + 240, this.msg.t, { head: true, size: 16, color: this.msg.c, wrap: 298 });
     // legend
-    const items = [[C.paper, 'Landmark'], [C.green, 'Shop venue'], [C.blue, 'Bike shop'], [C.gold, 'Rental'], [C.orange, 'Dealer'], [C.gold, 'Contact'], [C.red, 'Criminal contact'], [C.blue, 'Police'], [C.orange, 'Target']];
+    const items = [[C.paper, 'Landmark'], [C.green, 'Shop venue'], [C.blue, 'Bike shop'], [C.gold, 'Rental'], [C.orange, 'Dealer'], [C.gold, 'Contact'], [C.red, 'Criminal contact'], [C.blue, 'Police / P-hus hideout'], [C.red, 'Pound (your vehicle)'], [C.orange, 'Target / repaint shop']];
     items.forEach(([c, l], i) => { // vertical list at the left: the map is narrow and tall
       const ly = 120 + i * 26;
       g.fillStyle(c, 1).fillCircle(48, ly, 5);

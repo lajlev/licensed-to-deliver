@@ -14,6 +14,10 @@
 //   wrongWay   driving against a one-way street.                                                      1,500 kr + 1 clip (bike 500)
 //   injury     traffic:injury byPlayer (mayhem off): 8,000 kr + 2 clips; killed 25,000 kr + 3 clips; ratingPenalty 15 / 30
 //   banDrive   driving a car while banned: 3,000 kr and +60 s of ban
+// SERIOUS offences also start a police hunt (PoliceSystem, see its header): extreme speeding (>= 60% over AND >= 40 km/h over) and a
+//   red light run at >= 55 km/h in sight of a patrol become a TRAFFIC STOP (police.beginStop: stop = the same bill, drive away = heat);
+//   a camera flash on extreme speeding bills AND flags the car (heat); injury / ramming call police.watchHitRun (leave the scene = heat).
+//   noSpeedingTickets / noRedLightTickets switch these off too. Everything here stays a bill unless the offence is serious.
 // Pedestrians are never fined. Pedal bikes get no speeding / pavement / clips.
 //
 // Charging: a fine is a BILL, not an instant charge. issue() creates it in the economy ledger (ctx.systems.economy.bills.issue, kind
@@ -30,7 +34,7 @@ import { opt } from '../../../core/options.js';
 import { dueLabel } from '../../economy/Bills.js';
 import { PX } from '../../../config.js';
 import { fmtKr } from '../../../ui/theme.js';
-import { POLICE_EV } from '../tuning.js';
+import { POLICE_EV, TUNING as T } from '../tuning.js';
 import { RULES as R } from './config.js';
 import { Licence } from './Licence.js';
 import { CameraVans, Patrols } from './Cameras.js';
@@ -94,7 +98,10 @@ export function createTrafficRules(ctx) {
           cd.red = R.RED_COOLDOWN;
           if (opt('noRedLightTickets')) { pager('Red light: no ticket (option).', 'info', 'Politiet'); break; }
           const bike = v.def.cyclist;
-          issue('redLight', { fine: bike ? R.RED_BIKE_FINE : R.RED_FINE, clips: R.RED_CLIPS, label: bike ? 'Cycled through a red light' : 'Ran a red light', rating: RATING.redLight, source: 'auto' });
+          const o = { fine: bike ? R.RED_BIKE_FINE : R.RED_FINE, clips: R.RED_CLIPS, label: bike ? 'Cycled through a red light' : 'Ran a red light', rating: RATING.redLight, source: 'auto' };
+          // a dangerous red light in sight of a patrol: the patrol pulls you over instead of a plain bill
+          if (witness && spd * 3.6 >= T.dangerRedKmh && ctx.systems.police?.beginStop(witness, { type: 'redLight', label: o.label, bill: () => issue('redLight', { ...o, source: 'patrol' }) })) break;
+          issue('redLight', o);
           break;
         }
       }
@@ -117,7 +124,12 @@ export function createTrafficRules(ctx) {
     cd.speed = R.SPEED_COOLDOWN;
     if (cam) { cam.cd = R.CAMERA_COOLDOWN; vans.flash(cam); }
     if (opt('noSpeedingTickets')) { pager('Speeding: no ticket (option).', 'info', 'Politiet'); return; }
-    issue('speeding', { fine: tier[1], clips: tier[2], label: `Speeding: ${Math.round(kmh)} km/h in a ${limit} zone`, rating: RATING.speeding, source, speedKmh: Math.round(kmh), limitKmh: limit });
+    const o = { fine: tier[1], clips: tier[2], label: `Speeding: ${Math.round(kmh)} km/h in a ${limit} zone`, rating: RATING.speeding, source, speedKmh: Math.round(kmh), limitKmh: limit };
+    const extreme = over >= T.extremeOver && kmh - limit >= T.extremeKmh;
+    // extreme speeding seen by a patrol: pull over (obey = the bill, flee = a hunt); flashed by a camera: the bill AND the car is flagged
+    if (extreme && source === 'patrol' && ctx.systems.police?.beginStop(witness, { type: 'speeding', label: o.label, bill: () => issue('speeding', o) })) return;
+    issue('speeding', o);
+    if (extreme) ctx.systems.police?.offence('extremeSpeed');
   }
 
   // ---------------------------------------------------------------- pavement / pedestrian zone
@@ -178,17 +190,21 @@ export function createTrafficRules(ctx) {
       if (impact < R.PARKED_MIN_IMPACT || cd.parked > 0) return;
       cd.parked = R.PARKED_COOLDOWN;
       issue('parked', { fine: R.PARKED_FINE, label: vehicle.fotovogn ? 'Hit the speed camera van' : 'Hit a parked vehicle', rating: RATING.parked, x: vehicle.x, y: vehicle.y });
+      if (impact >= T.hitRunImpact) ctx.systems.police?.watchHitRun(vehicle.x, vehicle.y, false);
     } else {
       if (impact < R.RAM_MIN_IMPACT || cd.ram > 0) return;
       cd.ram = R.RAM_COOLDOWN;
       issue('ramming', { fine: R.RAM_FINE, clips: R.RAM_CLIPS, label: 'Reckless driving: hit another vehicle', rating: RATING.ramming, x: vehicle.x, y: vehicle.y });
+      if (impact >= T.hitRunImpact) ctx.systems.police?.watchHitRun(vehicle.x, vehicle.y, false);
     }
   });
   listen(sc, TRAFFIC_EV.INJURY, ({ severity, byPlayer, killed, x, y }) => {
     if (!byPlayer || opt('mayhem') || cd.injury > 0) return;
     cd.injury = R.INJURY_COOLDOWN;
-    if (killed || severity >= 2) issue('injury', { fine: R.KILL_FINE, clips: R.KILL_CLIPS, label: 'Fatal accident', rating: R.KILL_RATING, x, y });
+    const severe = !!(killed || severity >= 2);
+    if (severe) issue('injury', { fine: R.KILL_FINE, clips: R.KILL_CLIPS, label: 'Fatal accident', rating: R.KILL_RATING, x, y });
     else issue('injury', { fine: R.INJURY_FINE, clips: R.INJURY_CLIPS, label: 'Injured a pedestrian or cyclist', rating: R.INJURY_RATING, x, y });
+    ctx.systems.police?.watchHitRun(x, y, severe); // leaving the scene starts a hunt
   });
   listen(sc, POLICE_EV.LICENCE, ({ reason }) => {
     if (reason === 'ban-ended') pager('Driving ban over. Drive carefully.', 'info', 'Politiet');
@@ -217,8 +233,11 @@ export function createTrafficRules(ctx) {
       } else banT = 0;
       px0 = v.x; py0 = v.y; havePrev = true;
     },
+    /** Issue a bill for any offence (PoliceSystem: the busted fine, a traffic stop that was obeyed). `o.fine` is unscaled. */
+    issueFine: (type, o) => issue(type, o),
     getLicence: () => licence.get(),
     addClips: (n) => licence.addClips(n), // tests / debug
+    resetCooldowns() { for (const k in cd) cd[k] = 0; }, // tests / debug
     isBanned: () => licence.banned,
     cameraSpots: () => vans.spots,
     patrolCars: () => patrols.cars,

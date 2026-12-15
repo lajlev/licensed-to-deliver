@@ -95,9 +95,9 @@ try {
       await T.wait(2500);
       const fines = T.log.filter((x) => x.e === 'economy:pay' && x.p.amount < 0).map((x) => x.p);
       const money = T.log.filter((x) => x.e === 'money:changed' && x.p.delta < 0).map((x) => x.p);
-      return { busted: T.count('player:busted'), fines, moneyDrops: money, money: st.money, heat: st.heat, resp: T.count('player:respawned') };
+      return { busted: T.count('player:busted'), fines, moneyDrops: money, money: st.money, heat: st.heat, resp: T.count('player:respawned'), bills: g.systems.economy.bills.list.length };
     });
-    rec('busted: fine charged exactly once', r.busted === 1 && r.fines.length === 1 && r.moneyDrops.length === 1, JSON.stringify(r));
+    rec('busted: the fine is ONE bill (nothing charged instantly)', r.busted === 1 && r.fines.length === 0 && r.moneyDrops.length === 0 && r.bills === 1, JSON.stringify(r));
     await ctx.close();
   }
   // ============ 5. death: hospital bill once + respawn ============

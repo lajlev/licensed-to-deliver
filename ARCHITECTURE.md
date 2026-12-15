@@ -157,6 +157,9 @@ Units: world px, with `PX = 8` px per metre. Vehicle data is in metres and m/s. 
 | `traffic:injury` (`TRAFFIC_EV.INJURY`) | `{ severity: 1\|2, byPlayer, killed, x, y, vehicle }`: a pedestrian or cyclist was knocked down while **mayhem is OFF** (instead of `CRIME pedestrianHit`) | traffic | fines module (penalises `byPlayer`) |
 | `police:searching` (`POLICE_EV.SEARCHING`) | `{ active, t, level, delay }` | police | HUD |
 | `police:pursuit` (`POLICE_EV.PURSUIT`) | `{ active, level, units }` | police | HUD |
+| `police:stop` (`POLICE_EV.STOP`) | `{ active, state: signal\|stopped\|fled\|ended, left, reason }` traffic stop | police | HUD, tests |
+| `police:impound` (`POLICE_EV.IMPOUND`) | `{ action: impounded\|collected, type, fee }` | police | tests |
+| `police:escapeSpot` (`POLICE_EV.ESCAPE_SPOT`) | `{ kind: hideout\|repaint, place, level, fee? }` | police | tests |
 | `police:escaped` (`POLICE_EV.ESCAPED`) | `{ level }` (heat decayed to 0; not on bust/death) | police | missions (hotCar lose-the-police stage) |
 | `police:ticket` (`POLICE_EV.TICKET`) | `{ type, fine, clips, label, text, ratingPenalty, x, y, source: camera\|patrol\|auto, bike, speedKmh?, limitKmh? }`: a traffic fine was issued. It is a BILL, not a charge: extra `billId, dueDay, dueLabel, autoPaid` (see "Money: bills, loans, gambling"); nothing is charged until the bill is paid. `noSpeedingTickets` / `noRedLightTickets` suppress the event for those two offences | traffic rules (police/traffic) | HUD (ticket popup), jobs (courier rating, taxi tip) |
 | `police:licence` (`POLICE_EV.LICENCE`) | `{ clips, banned, banLeft, maxClips, reason: clip\|ban\|ban-ended\|decay }` | traffic rules | HUD, economy (dealer), Player (refuses cars while banned) |
@@ -208,6 +211,7 @@ session.state = {
   skills: { driving, stamina, charm, streetSmarts, navigation }, // EconomySystem
   purchases: { [itemId]: count }, ownedVehicles: [], // EconomySystem; no-theft games start with ['bike'], spawned at the home door each session
   heat,                                               // PoliceSystem (transient, 0..5.99)
+  impound: [],                                        // PoliceSystem: own vehicles confiscated after a bust [{ type, color, fee, day }] (saved)
   job, contactCooldowns: { [contactId]: ms },         // MissionSystem (job = the TRACKED job, transient; stale clocks reset on load)
   tasks: { tracked, active: [job], events: [event], cd: { [kind]: gameMinute } }, // MissionSystem/TaskBoard (saved): persisted active jobs (orders, gigs, challenges, event tasks), running city events, event cooldowns
   missions: { levels: { [template]: completedCount } }, // MissionSystem (saved)
@@ -307,7 +311,9 @@ The default game is a **realistic courier life with no crime**. Crime is opt-in 
 |---|---|
 | `opt(name)` | one option of the live session |
 | `crimeEnabled()` | `theft \|\| criminalMissions` |
-| `pursuitEnabled()` | `= crimeEnabled()`: police heat, pursuit, roadblocks and busting are active only then |
+| `pursuitEnabled()` | always true: police hunts exist in every game (the realistic game has the light version) |
+| `heavyPursuit()` | `theft \|\| criminalMissions \|\| mayhem`: the full escalation (levels 3-5, roadblocks, helicopter, every crime adds heat) |
+| `maxWantedLevel()` | 5 with `heavyPursuit()`, otherwise 2 |
 | `isRealistic(options?)`, `optionTags(state)` | all crime options off; small tag strings for the continue screen |
 | `CRIME_IDS`, `COMFORT_IDS` | option ids per group |
 | `playerMayUse(v)` | theft on, or `v.owned`, `v.rentedBy === 'player'`, `v.jobVehicle`, or the target car of a criminal mission (`tag === 'mission'` with criminalMissions on) |
@@ -324,9 +330,14 @@ The default game is a **realistic courier life with no crime**. Crime is opt-in 
 
 - **Player/Vehicle:** with theft off, E enters only vehicles for which `playerMayUse` is true. Anything else gives the prompt "Not your vehicle" and a pager line on E. No driver is ejected and `VEHICLE_STOLEN` is never emitted. Entering owned, rented or job vehicles is method `own`, not a theft. Vehicles supplied by a legal job set `jobVehicle: true` (the moving-help van does).
 - **MissionSystem:** steal-triggered delivery orders exist only with theft on. Criminal contacts (Ravn, Sille: `legal: false`) are removed from `MissionSystem.contacts`, the minimap and the map overlay unless criminalMissions is on. Legal contacts stay. Job vehicles for criminal templates are not `jobVehicle`: with criminalMissions on, their target car may be taken (that is the job).
-- **PoliceSystem:** `pursuitEnabled()` false means `addHeat` is a no-op, no units spawn, nothing is busted, and the HUD heat widget and bust meter are hidden. The code paths are intact. Every frame `update()` still calls `this.trafficRules.update(dt, time)`, the **fines hook** in `src/systems/police/traffic/` (see its README: interface `createTrafficRules(ctx) -> { update, destroy }`; fines go through `REQUEST_PAY` with reason `'fine'`).
+- **PoliceSystem (police hunt):** two sizes. **Light hunt (every game, also the realistic default):** only serious traffic offences add heat (`TUNING.lightReasons`: `fleeStop`, `extremeSpeed`, `dangerRed`, `hitRun`, `policeHit`), the level is capped at 2, no roadblocks, no helicopter; `EV.CRIME`, theft and `addHeat(5, 'test')` are ignored. **Full hunt (`heavyPursuit()`):** every crime adds heat, levels 1-5. The HUD heat panel is hidden in the realistic game until a stop or hunt starts. `update()` always runs `this.trafficRules.update` (the fines hook in `src/systems/police/traffic/`, bills via `economy.bills`, `issueFine(type, o)` is its public method).
+  - **Traffic stop** (`police/TrafficStop.js`): extreme speeding (>= 60% and >= 40 km/h over) or a red light at >= 55 km/h in sight of an AI patrol: the patrol pulls up (`police:stop` signal, HUD "PULL OVER", 9 s). Stopping within 14 m for 1 s issues the normal bill; driving away (70 m, or time out) gives heat +1.1. A camera flash on extreme speeding bills AND adds heat +1.0. Hit-and-run (`police.watchHitRun`, from injuries and hard rams): leave the scene (35 m after 4 s) = heat +1.1, fatal +2.0. `noSpeedingTickets` / `noRedLightTickets` disable these.
+  - **Escalation:** cars per level `[0,1,2,3,4,6]`; level 2 splits into followers and interceptors aiming ahead; level 3+ roadblocks (1/2/3 at levels 3/4/5; a drive-graph walk 300-600 m ahead of the heading, 2-4 heavy parked patrol cars plus police tape, taken down after 70 s); level 4+ helicopter (`police/Helicopter.js`, procedural art) with a moving searchlight; while the light is on you the heat does not cool. Mayhem adds heat for smashing cars.
+  - **Escape:** units have no live knowledge once nobody sees the player: they comb the last-seen zone (`getSearchZone()`, drawn by `ui/policeLayer.js` on the minimap and the M map). Heat cools after 8 s unseen. Hideouts (real car parks: Bruuns Galleri, Salling, Navitas, Dokk1, `data/hideouts.js`): still and unseen for 4 s inside, then heat -0.55/s. Repaint workshops (fictional): unseen and slow inside, fee 250 + 120 x level via `REQUEST_PAY 'repaint'`, heat cleared.
+  - **Bust:** a bill of `(3000 + 2000 x level) x FINE_SCALE` (via `trafficRules.issueFine`, never `REQUEST_PAY`; `infiniteMoney` auto-pays), the driven vehicle is confiscated: an OWN vehicle goes to the pound (`police/Impound.js`, `state.impound`, collect on foot with E at "Politiets Bilpund" for 120 kr (bike) / 400 kr via `REQUEST_PAY 'impound'`), a stolen/rented one is returned. The player respawns at the police station landmark (Politigården, Ridderstræde) with heat 0. No jail.
+  - Debug handle: `window.__police` (`force(heat)`, `clear()`, `state()`, `hideAllUnits()`, `bust()`, `noBust`, `noSpawn`, `sys`).
 - **Mayhem off:** at zero health a vehicle breaks down and emits `VEHICLE_BROKEN`. RoadsideSystem handles the player's owned, rented and company vehicles. Unclaimed collision breakdowns clear after 30 seconds. Pedestrian and cyclist collisions emit `traffic:injury { severity, byPlayer, killed, x, y, vehicle }` for the fines module. Mayhem on retains burning, explosions and crime events after damaging collisions. Mechanical failures and SOS shifts are available in both modes.
-- Mayhem has no heat effect by itself: with theft and criminalMissions off, even `CRIME` events do nothing.
+- Mayhem now brings police heat (hitting pedestrians, ramming and smashing cars), up to level 5.
 
 ### Home and start
 

@@ -26,7 +26,8 @@ import { GAME_W, GAME_H, PX } from '../config.js';
 import { C, S, F, txt, panel, icon, ensureFonts, fmtKr, fmtTime, lqThreshold } from '../ui/theme.js';
 import { Pager } from '../ui/Pager.js';
 import { getContacts } from '../data/contacts.js';
-import { contactEnabled, pursuitEnabled } from '../core/options.js';
+import { contactEnabled, heavyPursuit } from '../core/options.js';
+import { drawPoliceLayer } from '../ui/policeLayer.js';
 import { fmtMetres } from '../systems/missions/careers/shared.js';
 import { drawTaskIcon, taskColor } from './../ui/taskIcons.js';
 
@@ -319,10 +320,11 @@ export class HUDScene extends Phaser.Scene {
       if (reason === 'ban') this._state('fail', 'LICENCE SUSPENDED', `No driving cars for ${fmtTime(banLeft)}`, 2800);
     });
     listen(this, EV.BUST_PROGRESS, ({ t }) => { this.bust = t || 0; this.bustAt = this.time.now; });
-    listen(this, EV.BUSTED, ({ fine } = {}) => {
+    listen(this, EV.BUSTED, ({ fine, vehicle, vehicleName } = {}) => {
       this.bust = 0;
-      this._state('busted', 'BUSTED', fine ? `Fine ${fmtKr(fine)}` : '', 2600);
-      stampSoon(() => this.pager.push({ text: fine ? `Busted. Fine: ${fmtKr(fine)}.` : 'Busted.', kind: 'crime' }));
+      const sub = [fine ? `Bill ${fmtKr(fine)}` : '', vehicle === 'impounded' ? `${vehicleName} impounded` : vehicle === 'returned' ? `${vehicleName} returned` : ''].filter(Boolean).join(' · ');
+      this._state('busted', 'BUSTED', sub, 2800);
+      stampSoon(() => this.pager.push({ text: fine ? `Busted. Bill: ${fmtKr(fine)}.` : 'Busted.', kind: 'crime' }));
     });
     listen(this, EV.PLAYER_DIED, () => {
       this._state('ko', 'KNOCKED OUT', 'Hospital bill incoming', 2600);
@@ -517,57 +519,80 @@ export class HUDScene extends Phaser.Scene {
   }
 
   _heat(st, police, time) {
-    if (!pursuitEnabled()) {
-      // Realistic game: no heat, no pursuit, no bust meter. (A traffic-rules module may draw fines here later.)
+    const lvl = Math.floor(st.heat || 0);
+    const stop = police?.getStop?.();
+    // Realistic game: the heat panel stays hidden until something happens (a traffic stop or a hunt). Full game: always there.
+    if (!heavyPursuit() && lvl === 0 && !stop) {
       this.heatG.clear();
       this.heatLabel.setVisible(false);
       this.heatSub.setVisible(false);
       this.bustLabel?.setVisible(false);
+      this.noteLabel?.setVisible(false);
+      this.cardTop = 82;
       return;
     }
     this.heatLabel.setVisible(true);
-    const lvl = Math.floor(st.heat || 0);
     const { pursuit } = this._policeInfo(police, this.gameScene.player);
+    const max = police?.maxLevel?.() ?? 5;
     const g = this.heatG.clear();
     const x0 = GAME_W - 16 - 262, w = 262;
     const flashing = lvl > 0 && pursuit;
-    const edge = flashing && Math.floor(time / 220) % 2 ? C.red : C.ink3;
-    panel(g, x0, 16, w, 54, { stroke: edge, accent: lvl > 0 ? (flashing ? C.red : C.orange) : C.ink3 });
+    const edge = (flashing || stop) && Math.floor(time / 220) % 2 ? C.red : C.ink3;
+    panel(g, x0, 16, w, 54, { stroke: edge, accent: lvl > 0 ? (flashing ? C.red : C.orange) : stop ? C.blue : C.ink3 });
+    // siren pips: lit = wanted level, dim = free, thin dashes = levels this game never reaches (light hunt)
+    const pulse = 0.5 + 0.5 * Math.sin(time / 240);
     for (let i = 0; i < 5; i++) {
       const cx = x0 + 150 + i * 22 - 20, cy = 44 + 4;
-      const on = i < lvl;
+      const on = i < lvl, locked = i >= max;
       let col = C.ink3, a = 1;
       if (on) {
         if (flashing) col = (Math.floor(time / 180) + i) % 2 ? C.red : C.blue;
         else { col = C.orange; a = 0.55 + 0.45 * Math.sin(time / 380 + i); }
       }
       const r = 9;
+      if (locked) { g.fillStyle(C.ink3, 0.5).fillRect(cx - r + 2, cy + 1, 2 * r - 4, 3); continue; }
+      if (on && flashing) g.fillStyle(col, 0.16 + 0.12 * pulse).fillCircle(cx, cy, r + 4 + 2 * pulse); // pulsing glow
       g.fillStyle(col, a).beginPath().arc(cx, cy, r, Math.PI, 0).closePath().fillPath();
       g.fillRect(cx - r - 2, cy, 2 * r + 4, 4);
       g.fillStyle(on ? C.paper : C.ink3, on ? 0.7 : 0.4).fillRect(cx - 3, cy - r + 2, 3, 4);
     }
-    this.heatLabel.setText(lvl > 0 ? 'HEAT' : 'CLEAR').setColor(lvl > 0 ? S.orange : S.muted);
+    this.heatLabel.setText(lvl > 0 ? 'HEAT' : stop ? 'STOP' : 'CLEAR').setColor(lvl > 0 ? S.orange : stop ? S.blue : S.muted);
     this.heatSub.setVisible(false);
     if (lvl > 0) {
+      const heli = police?.getHeli?.();
+      const label = flashing ? (heli ? 'PURSUIT · AIR' : 'PURSUIT') : 'SEARCHING';
       this.heatSub.setVisible(true);
-      this.heatSub.setText(flashing ? 'PURSUIT' : 'SEARCHING').setColor(flashing ? S.red : S.gold);
-      this.heatSub.y = 55;
+      this.heatSub.setText(label).setColor(flashing ? S.red : S.gold);
       this.heatSub.setFontSize(12).setX(x0 + 16).setOrigin(0, 0.5);
       this.heatSub.y = 60;
       this.heatLabel.setX(x0 + 16);
     } else this.heatLabel.setX(x0 + 16);
     this.heatLabel.y = lvl > 0 ? 26 : 34;
-    // bust meter
+    // status rows under the panel: bust meter, then one note (pull over / hiding / helicopter light)
+    let y = 76;
     if (this.bust > 0 && time - (this.bustAt || 0) > 600) this.bust = 0;
     if (this.bust > 0) {
-      const by = 76;
-      panel(g, x0, by, w, 26, { accent: C.blue, r: 8 });
-      g.fillStyle(C.ink3, 1).fillRoundedRect(x0 + 14, by + 9, w - 28, 8, 4);
-      g.fillStyle(C.blue, 1).fillRoundedRect(x0 + 14, by + 9, Math.max(2, (w - 28) * this.bust), 8, 4);
-      this.bustLabel ??= txt(this, x0 + 16, by + 2, '', { head: true, size: 10, color: S.blue });
-      this.bustLabel.setText('BUSTING').setVisible(true).setY(by - 11 + 4);
+      panel(g, x0, y, w, 26, { accent: C.blue, r: 8 });
+      g.fillStyle(C.ink3, 1).fillRoundedRect(x0 + 14, y + 9, w - 28, 8, 4);
+      g.fillStyle(C.blue, 1).fillRoundedRect(x0 + 14, y + 9, Math.max(2, (w - 28) * this.bust), 8, 4);
+      this.bustLabel ??= txt(this, x0 + 16, y + 2, '', { head: true, size: 10, color: S.blue });
+      this.bustLabel.setText('BUSTING').setVisible(true).setY(y - 11 + 4);
+      y += 36;
     } else this.bustLabel?.setVisible(false);
-    this.cardTop = this.bust > 0 ? 112 : 82;
+    const hide = police?.getHide?.();
+    const heli = lvl > 0 ? police?.getHeli?.() : null;
+    let note = null, nc = S.paper, frac = null, fc = C.blue;
+    if (stop) { note = `PULL OVER  ${Math.ceil(stop.left)}s`; nc = S.blue; frac = stop.left / stop.total; fc = C.blue; }
+    else if (lvl > 0 && hide?.inside) { note = hide.dropping ? 'LYING LOW · HEAT FALLING' : 'HIDING · STAY STILL'; nc = S.green; frac = hide.t; fc = C.green; }
+    else if (heli?.sees) { note = 'SEARCHLIGHT ON YOU'; nc = S.gold; }
+    if (note) {
+      panel(g, x0, y, w, frac != null ? 30 : 24, { accent: heli?.sees && !stop ? C.gold : fc, r: 8 });
+      if (frac != null) { g.fillStyle(C.ink3, 1).fillRoundedRect(x0 + 14, y + 20, w - 28, 5, 3); g.fillStyle(fc, 1).fillRoundedRect(x0 + 14, y + 20, Math.max(2, (w - 28) * Math.min(1, Math.max(0, frac))), 5, 3); }
+      this.noteLabel ??= txt(this, x0 + 16, y + 3, '', { head: true, size: 13 });
+      this.noteLabel.setText(note).setColor(nc).setVisible(true).setPosition(x0 + 16, y + 3);
+      y += frac != null ? 40 : 34;
+    } else this.noteLabel?.setVisible(false);
+    this.cardTop = y + 6;
   }
 
   _card(st, sys, p, time) {
@@ -791,6 +816,11 @@ export class HUDScene extends Phaser.Scene {
       if (!inside(x, y, 2)) continue;
       d.fillStyle(blink ? C.red : C.blue, 1).fillCircle(x, y, 3.5).lineStyle(1.5, C.paper, 1).strokeCircle(x, y, 3.5);
     }
+    // police layer: last-seen zone, hideouts, repaint shops, the pound, the helicopter
+    drawPoliceLayer(d, sys.police, g.ctx?.state?.heat ?? session.state?.heat ?? 0, (wx, wy) => ({ x: px(wx), y: py(wy) }), {
+      rScale: mm.scale, time, s: 1, inside: (x, y) => inside(x, y, 3),
+      clampR: (x, y, r) => Math.min(r, x - x0 - 2, x0 + S_ - x - 2, y - y0 - 2, y0 + S_ - y - 2),
+    });
     // target
     const tp = sys.missions?.targetPoint?.();
     if (tp) {

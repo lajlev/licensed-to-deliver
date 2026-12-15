@@ -76,7 +76,7 @@ export class GameScene extends Phaser.Scene {
     const home = this.world.resolveHome(getHomeConfig(this.cityId));
     this.homeMarker = home ? new HomeMarker(this, home) : null;
     const startAtHome = !opt('theft') && !!home; // no theft: you live at home and own a city bike
-    if (!opt('theft') && !state.ownedVehicles.includes('bike')) state.ownedVehicles.push('bike');
+    if (!opt('theft') && !state.ownedVehicles.includes('bike') && !state.impound?.some((i) => i.type === 'bike')) state.ownedVehicles.push('bike'); // an impounded bike waits at the pound
 
     // ---- player ----
     const spawnLm = this.world.landmark(this.city.spawn) || { x: this.world.W / 2, y: this.world.H / 2 };
@@ -315,6 +315,7 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
+    if (!text && !p.dead) text = this.systems.police?.interactPrompt?.() || null; // "[E] Collect your bike from the pound"
     if (text !== this.lastPrompt) {
       this.lastPrompt = text;
       bus.emit(EV.PROMPT, { text });

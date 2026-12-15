@@ -46,6 +46,7 @@ export function createInitialState(cityId, characterId, options) {
     licence: { clips: 0, banLeft: 0, decayT: 0 }, // traffic-rules driving licence
     // --- PoliceSystem ---
     heat: 0, // 0..5.99, level = floor(heat). Not restored on load (reset to 0).
+    impound: [], // own vehicles confiscated by the police after a bust: [{ type, color, fee, day }]; collected at the pound for a fee (saved)
     // --- MissionSystem ---
     job: null, // the TRACKED job (one of MissionSystem.jobs); transient, not saved
     tasks: { tracked: null, active: [], events: [], cd: {} }, // active tasks (persisted jobs), city events and their cooldowns (saved)
