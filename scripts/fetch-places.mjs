@@ -2,8 +2,8 @@
 // into data/<city>/osm-places.json. Small query, separate from the big raw fetch. Optional: build-map
 // falls back to hand-set district seeds when this file is missing or empty.
 import { writeFile, mkdir } from 'node:fs/promises';
-import { CITY_BOUNDS } from './cities.mjs';
-const cityId = process.argv[2] || 'aarhus';
+import { CITY_BOUNDS, cityFromArgs } from './cities.mjs';
+const cityId = cityFromArgs();
 const { south: s, west: w, north: n, east: e } = CITY_BOUNDS[cityId].bbox;
 const bb = `${s},${w},${n},${e}`;
 const query = `[out:json][timeout:60];(node["place"~"suburb|neighbourhood|quarter|locality"](${bb});way["place"~"suburb|neighbourhood|quarter"](${bb});relation["place"~"suburb|neighbourhood|quarter"](${bb});relation["boundary"="administrative"]["admin_level"~"9|10"](${bb}););out center tags;`;

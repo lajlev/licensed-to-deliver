@@ -9,3 +9,6 @@ screenshots/
 .beads-credential-key
 .beads/proxieddb/
 test-results/
+
+# Oslo raw Overpass download (re-fetch with npm run fetch-map -- oslo)
+data/oslo/osm-raw.json

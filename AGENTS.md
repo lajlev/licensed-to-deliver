@@ -15,7 +15,7 @@ Money rules: police and traffic fines are **bills** (`ctx.systems.economy.bills`
 Always go through `src/core/options.js` (`opt('theft')`, `crimeEnabled()`, `pursuitEnabled()`, `playerMayUse(v)`); never read `state.options` ad hoc and never add crime-only behaviour without a gate. Test both modes: realistic (all off) and classic (all on).
 
 - Stack: **Phaser 3.80.1 + Vite 5**, plain ES modules (no TypeScript, no framework).
-- The map is generated from **OpenStreetMap** for central Aarhus (`scripts/` → `public/maps/aarhus.json`).
+- Two playable cities, Aarhus (default, first card) and Oslo. Maps are generated from **OpenStreetMap** (`scripts/` → `public/maps/<city>.json`); add a city with a bbox in `scripts/cities.mjs` and a `scripts/landmarks-<id>.mjs`, then `npm run fetch-map -- --city <id>`, `fetch-transport`, `build-map`.
 - Art is AI-generated original pixel art in `public/art/` (game-ready) and `art-source/` (full-size originals).
 
 Read **`ARCHITECTURE.md`** before changing code. It covers the module map, the system contract, the event table, the state shape, file ownership and the World API.
@@ -29,7 +29,8 @@ npm run build                              # production build to dist/
 npm run preview                            # serves dist/ on http://127.0.0.1:4173/
 npm run check                              # headless smoke test against the dev server
 npm run check -- http://127.0.0.1:4173/    # smoke test the production build (preferred)
-npm run fetch-map && npm run fetch-transport && npm run build-map   # re-download OSM data (+ bus/signals/taxi/shops) and rebuild the map JSON
+npm run fetch-map && npm run fetch-transport && npm run build-map   # re-download OSM data (+ bus/signals/taxi/shops) and rebuild the map JSON (Aarhus)
+npm run fetch-map -- --city oslo && npm run fetch-transport -- --city oslo && npm run build-map -- --city oslo   # same for Oslo (fetch-places also takes --city)
 ```
 
 `npm run check` (`scripts/smoke-test.mjs`) uses Playwright with a cached Chromium (or `CHROME_PATH`). It clicks through the menus (including NewGameScene, with a short wait between key presses, because rapid headless key presses can be dropped), starts a realistic game, rides the city bike, pauses, writes `screenshots/`, prints JSON, and exits non-zero on any console or page error.
@@ -73,7 +74,7 @@ src/scenes/                       Boot, CitySelect, CharacterSelect, NewGame, Ga
 src/ui/                           theme.js, Pager.js, taskIcons.js
 src/data/                         cities, characters, vehicles, contacts, missions, tasks, shop, home
 scripts/                          fetch-osm, fetch-places, build-map, landmarks, smoke-test
-public/maps/aarhus.json           generated map (~2 MB), do not hand-edit
+public/maps/aarhus.json, oslo.json generated maps (~2 and ~3.5 MB), do not hand-edit
 public/art/                       manifest.json (+ landmarks/manifest.json), game-ready PNGs
 art-source/                       full-size originals (not shipped)
 ```
@@ -94,9 +95,9 @@ art-source/                       full-size originals (not shipped)
 ## Content rules (important)
 
 - **Everything is original.** The game draws on the classic 90s overhead open-city genre, but never copy any commercial game's name, logos, characters, sprites, HUD look, fonts or music. Never name a commercial game in image prompts.
-- **Keep it local to Aarhus.** Use real Aarhus streets, shops, venues and landmarks for locations (Latinerkvarteret, Mejlgade, ARoS, Dokk1, Salling, Train, Tivoli Friheden, Ceres Park, Aarhus Ø, and so on). Prefer Danish and local names, and avoid international chains.
+- **Keep it local to the city being played.** Use real streets, shops, venues and landmarks of that city for locations (Aarhus: Latinerkvarteret, Mejlgade, ARoS, Dokk1, Salling, Train, Aarhus Ø; Oslo: Grünerløkka, Karl Johans gate, Operahuset, Munchmuseet, Deichman Bjørvika, Aker Brygge, Barcode, and so on). Prefer local-language names and avoid international chains. City-specific content lives in per-city data (`src/data/cityProfile.js`, `cities.js`, `contacts.js`, `home.js`, `shop.js`, `hideouts.js`), never hard-coded in systems.
 - **Criminal parties are always fictional.** Real places may be pickup or drop-off locations only.
-- The playable characters are fictional Aarhus archetypes, not real people.
+- The playable characters are fictional archetypes (same five in every city, with per-city flavour text in `data/characters.js`), not real people.
 
 ## Art pipeline
 

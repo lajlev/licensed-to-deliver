@@ -25,6 +25,26 @@ export const SHOP = {
     { id: 'salling-spree', tier: 4, name: 'Shopping spree at Salling', at: 'salling', price: 1500, lq: 70, cooldown: 180, desc: 'New jacket, new shoes, new you.' },
     { id: 'oe-spa', tier: 4, name: 'Spa weekend on Aarhus Ø', at: 'aarhuso', price: 3500, lq: 110, cooldown: 360, desc: 'The full treatment, harbour view included.' },
   ],
+  oslo: [
+    // tier 1: cheap treats
+    { id: 'barcode-feast', tier: 1, name: 'Feast at Barcode Street Food', at: 'barcodefood', price: 160, lq: 10, cooldown: 20, desc: 'Ramen, burgers and a cold one under one roof.' },
+    { id: 'sorenga-swim', tier: 1, name: 'Fjord swim at Sørenga', at: 'sorenga', price: 70, lq: 9, cooldown: 15, desc: 'Cold water, warm feeling, and a sauna after.' },
+    { id: 'opera-roof', tier: 1, name: 'Sunset walk on the Opera roof', at: 'operaen', price: 90, lq: 11, cooldown: 30, desc: 'Climb the white marble and watch the fjord turn gold.' },
+    { id: 'slottsparken-picnic', tier: 1, name: 'Picnic in Slottsparken', at: 'slottsparken', price: 120, lq: 12, cooldown: 30, desc: 'Sandwiches on the lawn below the palace.' },
+    // tier 2: a proper outing
+    { id: 'munch-ticket', tier: 2, name: 'Gallery day at Munchmuseet', at: 'munch', price: 250, lq: 18, cooldown: 45, desc: 'Twelve floors of anxiety, colour and fjord views.' },
+    { id: 'nasjonalmuseet-day', tier: 2, name: 'Day at Nasjonalmuseet', at: 'nasjonalmuseet', price: 220, lq: 17, cooldown: 45, desc: 'Norway\'s biggest collection under one roof.' },
+    { id: 'deichman-evening', tier: 2, name: 'Evening at Deichman Bjørvika', at: 'deichman', price: 180, lq: 15, cooldown: 40, desc: 'Books, coffee and a seat by the fjord window.' },
+    { id: 'akershus-tour', tier: 2, name: 'Guided tour of Akershus festning', at: 'akershus', price: 240, lq: 19, cooldown: 60, desc: 'Cannons, dungeons and the best harbour view.' },
+    { id: 'vulkan-show', tier: 2, name: 'Show at Vulkan Arena', at: 'vulkan', price: 300, lq: 22, cooldown: 60, desc: 'Culture in the old power-station quarter.' },
+    // tier 3: big nights
+    { id: 'spektrum-concert', tier: 3, name: 'Concert at Oslo Spektrum', at: 'spektrum', price: 650, lq: 34, cooldown: 90, desc: 'Loud music, cheering crowds.' },
+    { id: 'nationaltheatret-play', tier: 3, name: 'Night at Nationaltheatret', at: 'nationaltheatret', price: 580, lq: 36, cooldown: 90, desc: 'A play in the grand old theatre.' },
+    { id: 'aker-brygge-dinner', tier: 3, name: 'Dinner at Aker Brygge', at: 'akerbrygge', price: 900, lq: 46, cooldown: 120, desc: 'Fresh fish on the quay, the fjord at your feet.' },
+    // tier 4: big-ticket
+    { id: 'steen-spree', tier: 4, name: 'Shopping spree at Steen & Strøm', at: 'steenstrom', price: 1800, lq: 70, cooldown: 180, desc: 'New jacket, new shoes, new you.' },
+    { id: 'fjord-spa', tier: 4, name: 'Spa weekend by the fjord', at: 'sorenga', price: 4000, lq: 110, cooldown: 360, desc: 'The full treatment, fjord view included.' },
+  ],
 };
 
 export const getShop = (cityId) => SHOP[cityId] || [];
@@ -60,6 +80,22 @@ export const DEALERS = {
     },
     {
       id: 'dealer-silkeborgvej', name: 'Silkeborgvej Scooter & Cykel', street: 'Silkeborgvej', lat: 56.156327, lon: 10.185953,
+      blurb: 'Scooters, motorbikes, e-bikes and a workshop out the back.',
+      buy: ['scooter', 'ebike', 'bike', 'motorbike'], rent: ['ebike', 'scooter', 'motorbike'],
+    },
+  ],
+  oslo: [
+    {
+      id: 'dealer-trondheimsveien', name: 'Trondheimsveien Bruktbil', street: 'Trondheimsveien', lat: 59.92060, lon: 10.76210,
+      blurb: 'Honest used cars and delivery vans, no frills.', buy: ['smallcar', 'van'], rent: ['van'],
+    },
+    {
+      id: 'dealer-ullevalsveien', name: 'Ullevål Bilsalg', street: 'Ullevålsveien', lat: 59.92530, lon: 10.73820,
+      blurb: 'Family-run car dealer since 1978.',
+      buy: ['smallcar', 'van', 'electriccar', 'stationcar'], rent: ['smallcar', 'van', 'electriccar', 'stationcar'],
+    },
+    {
+      id: 'dealer-kirkeveien', name: 'Kirkeveien Scooter & Sykkel', street: 'Kirkeveien', lat: 59.92880, lon: 10.72280,
       blurb: 'Scooters, motorbikes, e-bikes and a workshop out the back.',
       buy: ['scooter', 'ebike', 'bike', 'motorbike'], rent: ['ebike', 'scooter', 'motorbike'],
     },

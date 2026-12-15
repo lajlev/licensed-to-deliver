@@ -57,6 +57,9 @@ export const suites = [
   // ---- police hunt (traffic stop, light hunt, roadblocks, helicopter, hideouts, repaint, bust, pound)
   { name: 'police-hunt', file: 'scripts/police-hunt-test.mjs', server: true, args: ['{url}', '{shots}'], tags: ['full', 'realistic', 'classic', 'traffic'], covers: [...TRAFFIC, 'src/core/options.js', 'src/core/state.js', 'src/data/hideouts.js', 'src/ui/policeLayer.js', 'src/scenes/HUDScene.js', 'src/scenes/OverlayScene.js', 'src/scenes/GameScene.js', 'src/entities/Player.js', 'src/audio/SoundEffects.js', 'scripts/police-hunt-test.mjs'], maxScale: 10, timeoutMs: 420000 },
 
+  // ---- second city: Oslo (map, per-city data, courier order, screenshots to screenshots/oslo)
+  { name: 'oslo', file: 'scripts/oslo-test.mjs', server: true, args: ['{url}'], tags: ['full', 'realistic', 'city'], covers: [...CORE, ...MISSIONS, ...ECON, ...UI, 'src/data/**', 'scripts/landmarks-oslo.mjs', 'public/maps/oslo.json'], maxScale: 10, timeoutMs: 240000 },
+
   // ---- new (money agent)
   { name: 'money', file: 'scripts/money-test.mjs', server: true, tags: ['full', 'realistic', 'economy'], covers: ['src/systems/gambling/**', 'src/scenes/GamblingScene.js', ...ECON, 'src/core/options.js', 'src/scenes/NewGameScene.js', 'src/scenes/HUDScene.js', 'src/scenes/JobAppScene.js', 'src/systems/PoliceSystem.js'], maxScale: 10, timeoutMs: 240000 },
 ];

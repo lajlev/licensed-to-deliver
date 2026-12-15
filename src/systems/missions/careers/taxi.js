@@ -8,13 +8,13 @@
 // The shift ends when you return the taxi to the stand after the shift time, via "End shift" in the app, or automatically
 // after leaving the taxi for TAXI.awaySeconds (penalty).
 import { PX } from '../../../config.js';
+import { CITY } from '../../../data/cityProfile.js';
 import { bus, EV, pager } from '../../../core/events.js';
 import { TUNING, LEVELS, TAXI, CHAIN_RE } from '../../../data/missions.js';
 import { MISSION_EV, JOBS_EV } from '../events.js';
 import { rnd, pick, dist, clamp, levelInfo, addXp, routeMetres, streetName, roadAngle, spawnJobVehicle } from './shared.js';
 
 let nextFare = 1;
-const PLACE_LANDMARKS = ['dokk1', 'aros', 'radhus', 'domkirke', 'gamleby', 'godsbanen', 'salling', 'bruuns', 'train', 'friheden', 'ceres', 'aarhuso', 'havnebad', 'trojborg', 'osterpar', 'kon', 'streetfood', 'latiner', 'hospital'];
 
 export class Taxi {
   constructor(careers) {
@@ -26,7 +26,7 @@ export class Taxi {
     const w = this.ctx.world;
     const seen = new Set();
     this.places = [];
-    for (const id of PLACE_LANDMARKS) { const l = w.landmark(id); if (l) this.places.push({ x: l.x, y: l.y, name: l.n }); }
+    for (const id of CITY.placeLandmarks) { const l = w.landmark(id); if (l) this.places.push({ x: l.x, y: l.y, name: l.n }); }
     for (const p of w.pois) if (['culture', 'hotel'].includes(p.k) && p.n && !CHAIN_RE.test(p.n) && !seen.has(p.n) && seen.add(p.n)) this.places.push({ x: p.x, y: p.y, name: p.n });
     this._spd = [0, 0]; this._spdT = 0; this._brakeCd = 0;
   }
@@ -42,7 +42,7 @@ export class Taxi {
 
   stands() {
     const w = this.ctx.world;
-    return w.getTaxiStands().map((s) => ({ ...s, label: `Taxi stand, ${streetName(w, s.x, s.y) || w.districtAt(s.x, s.y) || 'Aarhus'}` }));
+    return w.getTaxiStands().map((s) => ({ ...s, label: `Taxi stand, ${streetName(w, s.x, s.y) || w.districtAt(s.x, s.y) || CITY.name}` }));
   }
 
   startShift() {

@@ -1,6 +1,7 @@
 // Job builders: turn a template + level (or a stolen vehicle) into a job object.
 // All positions come from the real map (world.pois / world.landmarks), already snapped to the road graph.
 import { PX } from '../../config.js';
+import { CITY } from '../../data/cityProfile.js';
 import { TUNING, LEVELS, TEMPLATES, ORDER } from '../../data/missions.js';
 
 let nextJobId = 1;
@@ -142,7 +143,7 @@ export function buildMission(ctx, contact, templateId, level) {
     const names = new Set();
     const picks = shuffle(pool.slice()).filter((p) => (names.has(p.n) ? false : names.add(p.n))).slice(0, T.drops[L - 1]);
     if (picks.length < 2) return null;
-    const start = lmPoint(world, contact.at, 'Aarhus Street Food kitchen');
+    const start = lmPoint(world, contact.at, CITY.kitchen.name);
     const drops = nearestChain(start, picks.map(poiPoint));
     const job = baseJob({
       ...base, title: `${T.title}${lvName}`, cargo: { size: 2, fragile: false, name: pick(T.cargoNames) },
@@ -174,8 +175,8 @@ export function buildMission(ctx, contact, templateId, level) {
   }
 
   if (templateId === 'taxiFare') {
-    const from = lmPoint(world, T.from, 'Aarhus H taxi rank');
-    const pool = placePool(world, ['culture', 'shop', 'food']).concat(['dokk1', 'aros', 'radhus', 'domkirke', 'gamleby'].map((id) => lmPoint(world, id)).filter(Boolean))
+    const from = lmPoint(world, T.from, CITY.taxiRankName);
+    const pool = placePool(world, ['culture', 'shop', 'food']).concat(CITY.taxiPlaces.map((id) => lmPoint(world, id)).filter(Boolean))
       .filter((p) => { const d = dist(p, from) / PX; return d >= T.minM && d <= T.maxM; });
     const n = T.fares[L - 1];
     if (pool.length < n) return null;

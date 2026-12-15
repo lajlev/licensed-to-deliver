@@ -20,6 +20,7 @@
 import { PX } from '../../../config.js';
 import { bus, EV, listen, pager, POLICE_EV } from '../../../core/events.js';
 import { TASKS, EVENT_RULES, gameDate } from '../../../data/tasks.js';
+import { CITY } from '../../../data/cityProfile.js';
 import { SOS } from '../../../data/roadside.js';
 import { TAXI, BUS } from '../../../data/missions.js';
 import { TASKS_EV } from '../events.js';
@@ -115,8 +116,8 @@ export class TaskBoard {
     const friday = kind === 'barRush' && Math.floor(now / 1440) % 7 === 4;
     const pay = rule.pay * (kind === 'barRush' && !friday ? 0.75 : 1);
     const ev = {
-      id: `ev${Math.round(now)}${kind}`, kind, global: !!rule.global, x: place?.x ?? 0, y: place?.y ?? 0, r: (rule.r || 0) * PX, place: place?.name || 'Aarhus',
-      name: rule.global ? rule.name : kind === 'concert' ? `Concert at ${place.name}` : kind === 'match' ? `AGF match at ${place.name}` : kind === 'barRush' ? (friday ? 'Friday bar rush' : 'Bar rush') + ` in ${place.name}` : kind === 'xmas' ? 'Julemarked på Store Torv' : rule.name,
+      id: `ev${Math.round(now)}${kind}`, kind, global: !!rule.global, x: place?.x ?? 0, y: place?.y ?? 0, r: (rule.r || 0) * PX, place: place?.name || CITY.name,
+      name: rule.global ? rule.name : kind === 'concert' ? `Concert at ${place.name}` : kind === 'match' ? `${rule.label || 'AGF match'} at ${place.name}` : kind === 'barRush' ? (friday ? 'Friday bar rush' : 'Bar rush') + ` in ${place.name}` : kind === 'xmas' ? (rule.title || 'Julemarked på Store Torv') : rule.name,
       startMin: now, endMin: now + dur, pay, surge: 1 + (rule.surge - 1) * (pay / rule.pay), text: rule.text,
       color: kind === 'rain' ? 0x4da3ff : 0xe05cff,
     };

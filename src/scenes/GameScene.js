@@ -10,6 +10,7 @@ import { GamblingSystem } from '../systems/gambling/GamblingSystem.js';
 import { session, writeSave } from '../core/state.js';
 import { clamp, lerp, pick } from '../core/math.js';
 import { getCity } from '../data/cities.js';
+import { applyCity } from '../data/cityProfile.js';
 import { getHomeConfig } from '../data/home.js';
 import { PAINT, VEHICLES } from '../data/vehicles.js';
 import { World } from '../world/World.js';
@@ -49,6 +50,7 @@ export class GameScene extends Phaser.Scene {
   init(data) {
     this.cityId = data.cityId || session.state?.cityId || 'aarhus';
     this.city = getCity(this.cityId);
+    applyCity(this.cityId); // per-city data tables (data/cityProfile.js) before any system is built
   }
 
   preload() {
@@ -332,6 +334,7 @@ export class GameScene extends Phaser.Scene {
       zoom = v.def.bike ? lerp(1.35, 1.05, f) : lerp(1.15, 0.72, f);
       lx = v.vx * 0.45; ly = v.vy * 0.45; // look ahead in the direction of travel
     }
+    if (window.__camZoom) zoom = window.__camZoom; // debug/screenshot override
     const k = 1 - Math.exp(-2.2 * dt);
     cam.setZoom(lerp(cam.zoom, zoom, k));
     this.lookX = lerp(this.lookX, lx, k);

@@ -25,10 +25,10 @@ import { PX, DEPTH, FONT } from '../../config.js';
 import { bus, EV, listen, pager } from '../../core/events.js';
 import { TASKS_EV } from '../missions/events.js';
 import { EVENT_RULES } from '../../data/tasks.js';
+import { CITY } from '../../data/cityProfile.js';
 import { SCRATCH, SLOT, BET, scratchPlay, slotPlay, matchResult, eventStartProb, oddsFor } from './games.js';
 
 export const GAMBLING_EV = { BET: 'gambling:bet', SETTLED: 'gambling:settled', PLAY: 'gambling:play' };
-const SCRATCH_RE = /kiosk|nærbutik|kolonial|brugsen|letkøb|netto|føtex|kvickly|meny|købmand|365discount/i;
 const SCRATCH_NOT = /bager|cooperativet|asian|pølse/i;
 const INTERACT_R = 3.5 * PX;
 const kr = (n) => `kr ${Math.round(n).toLocaleString('da-DK')}`;
@@ -69,9 +69,9 @@ export class GamblingSystem {
     const w = this.ctx.world, out = [];
     const pois = w.pois || [];
     for (const p of pois) {
-      if ((p.k === 'shop' || p.k === 'food') && SCRATCH_RE.test(p.n || '') && !SCRATCH_NOT.test(p.n || '')) out.push({ id: `sc${out.length}`, kind: 'scratch', name: p.n, x: p.x, y: p.y });
+      if ((p.k === 'shop' || p.k === 'food') && CITY.scratchRe.test(p.n || '') && !SCRATCH_NOT.test(p.n || '')) out.push({ id: `sc${out.length}`, kind: 'scratch', name: p.n, x: p.x, y: p.y });
     }
-    for (const lmId of ['latiner', 'jaegergard']) {
+    for (const lmId of CITY.slotAreas) {
       const lm = w.landmark(lmId);
       if (!lm) continue;
       const lx = lm.lx ?? lm.x, ly = lm.ly ?? lm.y;

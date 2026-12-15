@@ -51,8 +51,9 @@ export class NewGameScene extends Phaser.Scene {
     this.options = noOptions();
     this.index = 0; // slot index, see START
     this.cameras.main.setBackgroundColor('#121722');
-    if (this.textures.exists('art:keyart:main')) {
-      this.add.image(GAME_W / 2, GAME_H / 2, 'art:keyart:main').setDisplaySize(GAME_W, GAME_H);
+    const kaKey = this.textures.exists(`art:keyart:${city?.keyart}`) ? `art:keyart:${city.keyart}` : 'art:keyart:main';
+    if (this.textures.exists(kaKey)) {
+      this.add.image(GAME_W / 2, GAME_H / 2, kaKey).setDisplaySize(GAME_W, GAME_H);
       this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x0a0e16, 0.86);
     }
     txt(this, GAME_W / 2, 10, 'NEW GAME', { head: true, size: 32, color: S.gold, ox: 0.5 });

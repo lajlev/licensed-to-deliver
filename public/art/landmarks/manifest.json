@@ -112,6 +112,132 @@
       "h": 512,
       "opaque": true
     },
+    "lm_osl_akerbrygge": {
+      "game": "art/landmarks/lm_osl_akerbrygge.png",
+      "src": "art-source/landmarks-oslo/lm_osl_akerbrygge.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_akershus": {
+      "game": "art/landmarks/lm_osl_akershus.png",
+      "src": "art-source/landmarks-oslo/lm_osl_akershus.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_astrup": {
+      "game": "art/landmarks/lm_osl_astrup.png",
+      "src": "art-source/landmarks-oslo/lm_osl_astrup.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_barcode": {
+      "game": "art/landmarks/lm_osl_barcode.png",
+      "src": "art-source/landmarks-oslo/lm_osl_barcode.png",
+      "w": 640,
+      "h": 640,
+      "opaque": true
+    },
+    "lm_osl_deichman": {
+      "game": "art/landmarks/lm_osl_deichman.png",
+      "src": "art-source/landmarks-oslo/lm_osl_deichman.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_domkirke": {
+      "game": "art/landmarks/lm_osl_domkirke.png",
+      "src": "art-source/landmarks-oslo/lm_osl_domkirke.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_frogner": {
+      "game": "art/landmarks/lm_osl_frogner.png",
+      "src": "art-source/landmarks-oslo/lm_osl_frogner.png",
+      "w": 640,
+      "h": 640,
+      "opaque": true
+    },
+    "lm_osl_gruner": {
+      "game": "art/landmarks/lm_osl_gruner.png",
+      "src": "art-source/landmarks-oslo/lm_osl_gruner.png",
+      "w": 640,
+      "h": 640,
+      "opaque": true
+    },
+    "lm_osl_kvadratur": {
+      "game": "art/landmarks/lm_osl_kvadratur.png",
+      "src": "art-source/landmarks-oslo/lm_osl_kvadratur.png",
+      "w": 640,
+      "h": 640,
+      "opaque": true
+    },
+    "lm_osl_munch": {
+      "game": "art/landmarks/lm_osl_munch.png",
+      "src": "art-source/landmarks-oslo/lm_osl_munch.png",
+      "w": 640,
+      "h": 640,
+      "opaque": true
+    },
+    "lm_osl_nasjonalmuseet": {
+      "game": "art/landmarks/lm_osl_nasjonalmuseet.png",
+      "src": "art-source/landmarks-oslo/lm_osl_nasjonalmuseet.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_nasjonalteatret": {
+      "game": "art/landmarks/lm_osl_nasjonalteatret.png",
+      "src": "art-source/landmarks-oslo/lm_osl_nasjonalteatret.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_opera": {
+      "game": "art/landmarks/lm_osl_opera.png",
+      "src": "art-source/landmarks-oslo/lm_osl_opera.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_oslos": {
+      "game": "art/landmarks/lm_osl_oslos.png",
+      "src": "art-source/landmarks-oslo/lm_osl_oslos.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_politihus": {
+      "game": "art/landmarks/lm_osl_politihus.png",
+      "src": "art-source/landmarks-oslo/lm_osl_politihus.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_radhus": {
+      "game": "art/landmarks/lm_osl_radhus.png",
+      "src": "art-source/landmarks-oslo/lm_osl_radhus.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_slottet": {
+      "game": "art/landmarks/lm_osl_slottet.png",
+      "src": "art-source/landmarks-oslo/lm_osl_slottet.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
+    "lm_osl_stortinget": {
+      "game": "art/landmarks/lm_osl_stortinget.png",
+      "src": "art-source/landmarks-oslo/lm_osl_stortinget.png",
+      "w": 640,
+      "h": 427,
+      "opaque": true
+    },
     "lm_radhus": {
       "game": "art/landmarks/lm_radhus.png",
       "src": "art-source/landmarks/lm_radhus.png",

@@ -9,6 +9,13 @@ export const CONTACTS = {
     { id: 'ravn', name: 'Ravn', at: 'containerhavn', marker: 'pager', blurb: 'Nobody knows what is in the boxes.', legal: false, jobs: ['smuggle', 'hotCar'] },
     { id: 'sille', name: 'Sille "Nøglen"', at: 'randersvej', marker: 'phone', blurb: 'Fills "orders" for very specific cars.', legal: false, jobs: ['stealModel'] },
   ],
+  oslo: [
+    { id: 'mette', name: 'Mette Moen', at: 'barcodefood', marker: 'phone', blurb: 'Runs a lunch courier collective.', legal: true, jobs: ['foodRush'] },
+    { id: 'bjorn', name: 'Bjørn "Flyttelasset" Haug', at: 'vulkan', marker: 'pager', blurb: 'Moves flats for students, cash in hand.', legal: true, jobs: ['movingHelp'] },
+    { id: 'kaj', name: 'Taxi-Kåre', at: 'oslos', marker: 'phone', blurb: 'Retired cabbie who still hands out fares.', legal: true, jobs: ['taxiFare'] },
+    { id: 'ravn', name: 'Ravn', at: 'schweigaards', marker: 'pager', blurb: 'Nobody knows what is in the boxes.', legal: false, jobs: ['smuggle', 'hotCar'] },
+    { id: 'sille', name: 'Sille "Nøkkelen"', at: 'trondheimsveien', marker: 'phone', blurb: 'Fills "orders" for very specific cars.', legal: false, jobs: ['stealModel'] },
+  ],
 };
 
 export const getContacts = (cityId) => CONTACTS[cityId] || [];

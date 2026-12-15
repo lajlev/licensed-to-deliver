@@ -2,9 +2,9 @@
 // to data/<city>/osm-raw.json. Usage: node scripts/fetch-osm.mjs [cityId]
 // Retries with exponential backoff and falls back to public mirrors.
 import { writeFile, mkdir } from 'node:fs/promises';
-import { CITY_BOUNDS } from './cities.mjs';
+import { CITY_BOUNDS, cityFromArgs } from './cities.mjs';
 
-const cityId = process.argv[2] || 'aarhus';
+const cityId = cityFromArgs();
 const city = CITY_BOUNDS[cityId];
 if (!city) {
   console.error(`Unknown city "${cityId}". Known: ${Object.keys(CITY_BOUNDS).join(', ')}`);

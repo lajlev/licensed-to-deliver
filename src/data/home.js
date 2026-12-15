@@ -41,6 +41,35 @@ export const HOME_TIERS = {
       rentPerWeek: 4800, lqPerWeek: 20, moveCost: 9000, parking: 2, insuranceDiscount: 0.25,
     },
   ],
+  oslo: [
+    {
+      tier: 0,
+      id: 'basement-grunerlokka',
+      name: 'Basement room, Grünerløkka',
+      area: 'Grünerløkka',
+      blurb: 'A damp, cheap basement room in an old brick block off Markveien, with a bike rack in the courtyard. It is yours as long as the rent is paid.',
+      lat: 59.92295, lon: 10.76085,
+      rentPerWeek: 1500, lqPerWeek: 0, moveCost: 0, parking: 0, insuranceDiscount: 0,
+    },
+    {
+      tier: 1,
+      id: 'flat-frogner',
+      name: 'Bright flat, Homansbyen',
+      area: 'Frogner',
+      blurb: 'Two rooms with high ceilings in Homansbyen, a short walk from Slottsparken and the cafés. Rent includes a bike shed.',
+      lat: 59.92215, lon: 10.72680,
+      rentPerWeek: 3000, lqPerWeek: 8, moveCost: 5000, parking: 1, insuranceDiscount: 0,
+    },
+    {
+      tier: 2,
+      id: 'penthouse-sorenga',
+      name: 'Fjord flat, Sørenga',
+      area: 'Sørenga',
+      blurb: 'Top floor on Sørenga with a view over the Oslofjord and a reserved parking space in the garage (insurance 25% cheaper).',
+      lat: 59.90310, lon: 10.75630,
+      rentPerWeek: 6000, lqPerWeek: 20, moveCost: 11000, parking: 2, insuranceDiscount: 0.25,
+    },
+  ],
 };
 
 export const getHomeTiers = (cityId) => HOME_TIERS[cityId] || [];

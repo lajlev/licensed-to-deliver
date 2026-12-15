@@ -5,11 +5,13 @@
 // Output coordinates are integer world pixels (SCALE px per metre), origin at
 // the bbox north-west corner, y pointing down (south).
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { CITY_BOUNDS } from './cities.mjs';
-import { LANDMARKS, STREET_LANDMARKS, POI_BLOCKLIST, LANDMARK_BUILDINGS, LANDMARK_OVERLAYS, DISTRICT_SEEDS } from './landmarks.mjs';
+import { CITY_BOUNDS, cityFromArgs } from './cities.mjs';
 import { existsSync } from 'node:fs';
 
-const cityId = process.argv[2] || 'aarhus';
+const cityId = cityFromArgs();
+// Per-city curated places: scripts/landmarks.mjs (Aarhus) or scripts/landmarks-<id>.mjs (same exports, plus TAXI_FALLBACK).
+const { LANDMARKS, STREET_LANDMARKS, POI_BLOCKLIST, LANDMARK_BUILDINGS, LANDMARK_OVERLAYS, DISTRICT_SEEDS, TAXI_FALLBACK = { landmark: 'aarhush', name: 'Aarhus H taxi rank' } } =
+  await import(cityId === 'aarhus' ? './landmarks.mjs' : `./landmarks-${cityId}.mjs`);
 const city = CITY_BOUNDS[cityId];
 const SCALE = 8; // px per metre
 
@@ -664,6 +666,8 @@ const inMap = (p) => p && p[0] > 0 && p[1] > 0 && p[0] < WIDTH && p[1] < HEIGHT;
 const snap = (p, maxM) => nearestDrive(p[0], p[1], maxM);
 
 // --- bus stops: bus_stop / platform / stop_position nodes, merged when they share a name within 40 m (or lie within 8 m) ---
+const routeTypes = city.routeTypes || ['bus']; // Oslo: bus + tram, both driven like bus routes
+const tramOk = routeTypes.includes('tram');
 const stopNodes = []; // { id, name, p }
 const seenStop = new Set();
 const relMemberIds = new Set();
@@ -671,7 +675,7 @@ for (const el of tEls) if (el.type === 'relation') for (const m of el.members ||
 for (const el of tEls) {
   if (el.type !== 'node' || seenStop.has(el.id)) continue;
   const t = el.tags || {};
-  const isStop = t.highway === 'bus_stop' || (t.bus === 'yes' && (t.public_transport === 'platform' || t.public_transport === 'stop_position')) || (relMemberIds.has(el.id) && t.public_transport);
+  const isStop = t.highway === 'bus_stop' || (tramOk && (t.railway === 'tram_stop' || (t.tram === 'yes' && (t.public_transport === 'platform' || t.public_transport === 'stop_position')))) || (t.bus === 'yes' && (t.public_transport === 'platform' || t.public_transport === 'stop_position')) || (relMemberIds.has(el.id) && t.public_transport);
   if (!isStop) continue;
   const p = proj(el.lat, el.lon);
   if (!inMap(p)) continue;
@@ -702,7 +706,7 @@ for (const list of clusters.values()) {
 const busRoutes = [];
 let routesFrom = 'relations';
 for (const el of tEls) {
-  if (el.type !== 'relation' || el.tags?.route !== 'bus') continue;
+  if (el.type !== 'relation' || !routeTypes.includes(el.tags?.route)) continue;
   const seq = [];
   for (const m of el.members || []) {
     if (m.type !== 'node' || !/^(stop|platform)/.test(m.role || '')) continue;
@@ -712,7 +716,7 @@ for (const el of tEls) {
   }
   if (seq.length < 3) continue;
   const t = el.tags;
-  busRoutes.push({ id: `r${el.id}`, ref: t.ref || '', name: t.name || `${t.from || ''} - ${t.to || ''}`.trim(), from: t.from || busStops[seq[0]].name, to: t.to || busStops[seq[seq.length - 1]].name, stops: seq, derived: false });
+  busRoutes.push({ id: `r${el.id}`, ref: t.ref || '', name: (el.tags.route === 'tram' ? 'Tram ' : '') + (t.name || `${t.from || ''} - ${t.to || ''}`.trim()), from: t.from || busStops[seq[0]].name, to: t.to || busStops[seq[seq.length - 1]].name, stops: seq, derived: false });
 }
 if (!busRoutes.length) {
   // Fallback: no usable relations. Derive routes from the stop sequence along the named main roads
@@ -761,7 +765,7 @@ const trafficSignals = [];
 }
 console.log(`traffic signals: ${trafficSignals.length / 3}`);
 
-// --- taxi stands: amenity=taxi plus a fallback at Aarhus H ---
+// --- taxi stands: amenity=taxi plus a fallback at the main station (TAXI_FALLBACK in the city config) ---
 const taxiStands = [];
 for (const el of tEls) {
   if (el.tags?.amenity !== 'taxi') continue;
@@ -772,9 +776,9 @@ for (const el of tEls) {
   taxiStands.push({ name: el.tags.name || 'Taxi stand', x: drive.n[ni * 2], y: drive.n[ni * 2 + 1], node: ni, src: 'osm' });
 }
 {
-  const h = landmarks.aarhush;
+  const h = landmarks[TAXI_FALLBACK.landmark];
   if (h && !taxiStands.some((s) => Math.hypot(s.x - h.x, s.y - h.y) < 120 * SCALE)) {
-    taxiStands.push({ name: 'Aarhus H taxi rank', x: h.x, y: h.y, node: nearestDrive(h.x, h.y, 30), src: 'fallback' });
+    taxiStands.push({ name: TAXI_FALLBACK.name, x: h.x, y: h.y, node: nearestDrive(h.x, h.y, 30), src: 'fallback' });
   }
 }
 console.log(`taxi stands: ${taxiStands.length}`);

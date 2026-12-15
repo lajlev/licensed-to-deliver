@@ -1,6 +1,6 @@
 # Lillefar: Aarhus Express
 
-An original top-down open-city courier game set in central Aarhus. The map is generated from OpenStreetMap. Built with Phaser 3.80.1 and Vite.
+An original top-down open-city courier game set in central Aarhus or central Oslo (pick the city on the first screen; Aarhus is the default). The maps are generated from OpenStreetMap (`public/maps/aarhus.json`, `public/maps/oslo.json`). Oslo adds trams as bus-like routes, Norwegian shops, venues and company names, and its own landmark rooftop art. Add a city: bbox in `scripts/cities.mjs`, `scripts/landmarks-<id>.mjs`, `npm run fetch-map -- --city <id>`, `fetch-transport`, `build-map`, then an entry in `src/data/cities.js` plus per-city data (see ARCHITECTURE.md, "Cities"). Built with Phaser 3.80.1 and Vite.
 
 ```bash
 npm install

@@ -53,7 +53,10 @@ const KIND_PAL = {
 };
 const FLAT_PAL = [0x8a8d91, 0x9a9ca0, 0xa8a49a, 0x7c8085, 0x6f7276, 0xb0aca0];
 // district -> style: 1 old town, 2 brick blocks, 3 modern, 4 harbour, 0 mixed
-const DIST_STYLE = { 'Indre By': 1, Latinerkvarteret: 1, Midtbyen: 1, Frederiksbjerg: 2, 'Trøjborg': 2, Vesterbro: 2, 'Øgaderne': 2, 'Øgadekvarteret': 2, 'Nørre Stenbro': 2, Langenæs: 2, 'Aarhus Ø': 3, Havnen: 4 };
+const DIST_STYLE = { 'Indre By': 1, Latinerkvarteret: 1, Midtbyen: 1, Frederiksbjerg: 2, 'Trøjborg': 2, Vesterbro: 2, 'Øgaderne': 2, 'Øgadekvarteret': 2, 'Nørre Stenbro': 2, Langenæs: 2, 'Aarhus Ø': 3, Havnen: 4,
+  // Oslo: 1 old town / villas, 2 brick blocks, 3 modern, 4 harbour
+  Sentrum: 1, Kvadraturen: 1, 'Gamle Oslo': 1, Gamlebyen: 1, Vika: 1, 'Aker brygge': 4, Tjuvholmen: 3, Bjørvika: 3, Sørenga: 3, Barcode: 3, Filipstad: 3,
+  Grünerløkka: 2, Grønland: 2, Tøyen: 2, Rodeløkka: 2, Sofienberg: 2, Torshov: 2, Dælenenga: 2, 'St. Hanshaugen': 2, Bislett: 2, Fagerborg: 2, Majorstuen: 2, Frogner: 1, Uranienborg: 1, Homansbyen: 1, Briskeby: 1, Bolteløkka: 2, Hegdehaugen: 2, Kampen: 2, Enerhaugen: 2, Hammersborg: 1, Ruseløkka: 1, Sagene: 2 };
 const H = (i, k) => (Math.imul(i + 1, 2654435761) ^ Math.imul(k + 7, 40503)) >>> 0; // deterministic per building
 const R01 = (i, k) => (H(i, k) % 10007) / 10007;
 const shade = (c, f) => {

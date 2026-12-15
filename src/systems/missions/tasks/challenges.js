@@ -2,6 +2,7 @@
 // Each template returns a MissionSystem job of kind 'challenge' (fixed pay, persisted). Progress comes from the TaskBoard,
 // which listens to JOB_COMPLETED / police:ticket and calls missions.progress() / failJob().
 import { PX } from '../../../config.js';
+import { CITY } from '../../../data/cityProfile.js';
 
 let seq = 0;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -12,7 +13,6 @@ const base = (o) => ({
   fixed: true, persist: true, event: null, ...o,
 });
 
-const REACH_IDS = ['dokk1', 'aros', 'radhus', 'domkirke', 'aarhush', 'salling', 'train', 'godsbanen', 'streetfood', 'bruuns'];
 
 /** Ringgaden checkpoints (drive nodes on a street called *Ringgade*), computed once per world. */
 function ringNodes(world) {
@@ -21,7 +21,7 @@ function ringNodes(world) {
   const out = [];
   for (let i = 0; i < g.count; i += 3) {
     const s = world.streetAt(g.x[i], g.y[i], 20 * PX);
-    if (s && /ringgade/i.test(s)) out.push({ x: g.x[i], y: g.y[i], a: Math.atan2(g.y[i] - c.y, g.x[i] - c.x) });
+    if (s && CITY.ringStreetRe.test(s)) out.push({ x: g.x[i], y: g.y[i], a: Math.atan2(g.y[i] - c.y, g.x[i] - c.x) });
   }
   out.sort((p, q) => p.a - q.a);
   world._ring = out;
@@ -33,7 +33,7 @@ export const CHALLENGE_TEMPLATES = [
     id: 'reach', weight: 4,
     build(B) {
       const pl = { x: B.px, y: B.py };
-      const c = REACH_IDS.map((id) => B.landmark(id)).filter((l) => l && dist(l, pl) / PX > 350 && dist(l, pl) / PX < 850);
+      const c = CITY.reachIds.map((id) => B.landmark(id)).filter((l) => l && dist(l, pl) / PX > 350 && dist(l, pl) / PX < 850);
       if (!c.length) return null;
       const lm = c[Math.floor(Math.random() * c.length)];
       const m = (dist(lm, pl) / PX) * 1.3;
@@ -92,8 +92,8 @@ export const CHALLENGE_TEMPLATES = [
     id: 'fred', weight: 3,
     build() {
       return base({
-        tpl: 'fred', title: 'Deliver 3 orders in Frederiksbjerg', short: '3 orders: Frederiksbjerg', blurb: 'Drop off three orders in Frederiksbjerg.',
-        stages: [{ action: 'count', name: 'Drops in Frederiksbjerg', goal: 3, count: 0 }], watch: { event: 'delivery', district: 'Frederiksbjerg' }, reward: 120, lq: 1,
+        tpl: 'fred', title: `Deliver 3 orders in ${CITY.challengeDistrict}`, short: `3 orders: ${CITY.challengeDistrict}`, blurb: `Drop off three orders in ${CITY.challengeDistrict}.`,
+        stages: [{ action: 'count', name: `Drops in ${CITY.challengeDistrict}`, goal: 3, count: 0 }], watch: { event: 'delivery', district: CITY.challengeDistrict }, reward: 120, lq: 1,
       });
     },
   },

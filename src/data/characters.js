@@ -51,3 +51,20 @@ export const CHARACTERS = [
 ];
 
 export const getCharacter = (id) => CHARACTERS.find((c) => c.id === id);
+
+/**
+ * Same five fictional archetypes in every city; only the flavour text changes (name, title, bio per city).
+ * Skills, looks and money are identical, so saves and balance do not depend on the city.
+ */
+export const CITY_CHARACTERS = {
+  oslo: {
+    freja: { title: 'Grünerløkka barista', bio: 'Pulls the best cortado on Thorvald Meyers gate and knows every regular by name. Customers tip her out of pure loyalty.' },
+    kasper: { name: 'Kasper "Kjempen" Vestby', title: 'Derby superfan', bio: 'Has not missed a home match in fifteen years. Knows every back alley from Oslo Spektrum to the pub.' },
+    noor: { title: 'Nasjonalmuseet art student', bio: 'Sketches the fjord from the Opera roof and has a mental map of every shortcut between galleries.' },
+    henning: { title: 'Harbour dock worker', bio: 'Thirty years of lifting containers on the Oslo quays. Shrugs off bumps that would floor anyone else.' },
+    ingrid: { name: 'Ingrid Trikk', title: 'Retired tram driver', bio: 'Drove the Oslo trams from Majorstuen to Grefsen for decades. Takes corners like she still runs on rails.' },
+  },
+};
+
+/** Character with the city's flavour text applied (falls back to the default Aarhus text). */
+export const localCharacter = (ch, cityId) => ({ ...ch, ...(CITY_CHARACTERS[cityId]?.[ch.id] || {}) });

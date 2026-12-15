@@ -228,6 +228,11 @@
       "src": "art-source/keyart/keyart_16x9_crop.png",
       "game": "art/keyart/keyart_16x9_1280.png",
       "raw": "art-source/keyart/keyart_16x9.png"
+    },
+    "oslo": {
+      "src": "art-source/landmarks-oslo/keyart_oslo.png",
+      "game": "art/keyart/keyart_oslo_1280.png",
+      "raw": "art-source/landmarks-oslo/keyart_oslo.png"
     }
   },
   "_note": "\"src\"/\"raw\" paths are relative to the project root (art-source/, not shipped); \"game\"/\"small\" are relative to public/ and are what the game loads.",

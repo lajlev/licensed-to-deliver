@@ -4,9 +4,9 @@
 // which keeps the file small, and the main map extract stays untouched.
 // Same pattern as fetch-osm.mjs: generic User-Agent, retries with backoff, mirror fallback.
 import { writeFile, mkdir } from 'node:fs/promises';
-import { CITY_BOUNDS } from './cities.mjs';
+import { CITY_BOUNDS, cityFromArgs } from './cities.mjs';
 
-const cityId = process.argv[2] || 'aarhus';
+const cityId = cityFromArgs();
 const city = CITY_BOUNDS[cityId];
 if (!city) {
   console.error(`Unknown city "${cityId}". Known: ${Object.keys(CITY_BOUNDS).join(', ')}`);
@@ -23,10 +23,15 @@ const bb = `${s},${w},${n},${e}`;
 //   A: tagged nodes/ways (bus stops, signals, taxi, vehicle shops), centre point + tags only.
 //   B: bus route relations (members only, no geometry) plus the member nodes they reference.
 // If B never succeeds the build falls back to routes derived from the stop sequence (see build-map.mjs).
+const routeTypes = city.routeTypes || ['bus']; // e.g. Oslo adds 'tram'
+const tramStops = routeTypes.includes('tram')
+  ? `\n  node["railway"="tram_stop"](${bb});\n  node["public_transport"~"platform|stop_position"]["tram"="yes"](${bb});`
+  : '';
 const queryA = `[out:json][timeout:120];
 (
   node["highway"="bus_stop"](${bb});
   node["public_transport"~"platform|stop_position"]["bus"="yes"](${bb});
+${tramStops}
   node["highway"="traffic_signals"](${bb});
   nwr["amenity"="taxi"](${bb});
   nwr["shop"~"^(bicycle|car|motorcycle)$"](${bb});
@@ -34,7 +39,7 @@ const queryA = `[out:json][timeout:120];
 );
 out center tags;`;
 const queryB = `[out:json][timeout:150];
-rel["route"="bus"](${bb})->.r;
+rel["route"~"^(${routeTypes.join('|')})$"](${bb})->.r;
 .r out body;
 node(r.r);
 out body;`;
@@ -66,9 +71,18 @@ async function tryFetch(query, label, attempts = 10) {
   }
   return null;
 }
+import { readFile } from 'node:fs/promises';
+// Keep route relations from a previous successful download when the heavy route query fails this time.
+let previous = null;
+try { previous = JSON.parse(await readFile(`data/${cityId}/osm-transport.json`, 'utf8')); } catch { /* none yet */ }
 const A = await tryFetch(queryA, 'stops/signals/shops');
 if (!A) throw new Error('All Overpass attempts failed for the tagged-node query');
-const B = await tryFetch(queryB, 'bus routes', 6);
+let B = await tryFetch(queryB, 'bus routes', 6);
+if (!B && previous?.routesFetched) {
+  const keep = previous.elements.filter((e) => e.type === 'relation' || (e.type === 'node' && !e.tags?.highway && !e.tags?.amenity));
+  console.warn('Route query failed: keeping the relations of the previous download');
+  B = { elements: keep };
+}
 if (!B) console.warn('Bus route relations unavailable: build-map will derive routes from the stop sequence.');
 const json = { elements: [...A.elements, ...(B?.elements || [])], routesFetched: !!B };
 await mkdir(`data/${cityId}`, { recursive: true });

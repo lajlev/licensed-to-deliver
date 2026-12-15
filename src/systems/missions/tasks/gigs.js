@@ -6,6 +6,7 @@
 // POIs/landmarks from the map, people and dogs are fictional (data/tasks.js NAMES, DOGS).
 import { PX } from '../../../config.js';
 import { TUNING, CHAIN_RE } from '../../../data/missions.js';
+import { CITY } from '../../../data/cityProfile.js';
 import { TASKS, PARKS, NAMES, DOGS } from '../../../data/tasks.js';
 
 let seq = 0;
@@ -14,7 +15,6 @@ const rint = (a, b) => Math.round(rnd(a, b));
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-const SHOP_RE = /netto|brugsen|meny|kvickly|salling|irma|købmand|kobmand|superkiosk/i;
 const SOFA_BAD_RE = /kiosk|bager|blomst|bog|apotek|brød|cooperativet/i;
 
 /** Lazily built list of parks: centroid in world px, size, optional real name. */
@@ -100,7 +100,7 @@ export const GIG_TEMPLATES = [
   {
     id: 'groceries', weight: 10,
     build(B) {
-      const shop = B.poi((p) => p.k === 'shop' && SHOP_RE.test(p.n));
+      const shop = B.poi((p) => p.k === 'shop' && CITY.shopRe.test(p.n));
       if (!shop) return null;
       const who = B.name();
       const to = B.street(150, 450, shop.x, shop.y);
@@ -123,9 +123,9 @@ export const GIG_TEMPLATES = [
       if (m < 350 || m > 2400) return null;
       const who = B.name();
       return {
-        tpl: 'laptop', title: 'Forgotten laptop', short: 'Laptop to Universitet', key: cafe.n, size: 1, fragile: true, item: 'Laptop', pay: B.rint(85, 125), lq: 1,
-        blurb: `${who} left a laptop at ${cafe.n} and has an exam at Aarhus Universitet. Get it there in time.`,
-        stages: [B.pickupStage(cafe, cafe.n, 1), B.dropStage(univ, 'Aarhus Universitet')], metres: m,
+        tpl: 'laptop', title: 'Forgotten laptop', short: 'Laptop to the university', key: cafe.n, size: 1, fragile: true, item: 'Laptop', pay: B.rint(85, 125), lq: 1,
+        blurb: `${who} left a laptop at ${cafe.n} and has an exam at ${univ.n}. Get it there in time.`,
+        stages: [B.pickupStage(cafe, cafe.n, 1), B.dropStage(univ, univ.n)], metres: m,
       };
     },
   },
@@ -151,7 +151,7 @@ export const GIG_TEMPLATES = [
       const park = parks[0];
       if (!park) return null;
       const dog = B.dog(), who = B.name();
-      const pname = park.name || `the park in ${B.district(park.x, park.y) || 'Aarhus'}`;
+      const pname = park.name || `the park in ${B.district(park.x, park.y) || CITY.name}`;
       const pts = [];
       for (let k = 0; k < 14 && pts.length < 3; k++) {
         const p = B.walkNear(park.x, park.y, 0, Math.max(60, park.r * 0.9));
@@ -227,16 +227,16 @@ export const GIG_TEMPLATES = [
   {
     id: 'library', weight: 5,
     build(B) {
-      const dokk1 = B.landmark('dokk1');
+      const dokk1 = B.landmark(CITY.library.id);
       const from = B.street(B.lo, B.hi);
       if (!dokk1 || !from) return null;
       const m = B.metres(from, dokk1);
       if (m < 250 || m > 1900) return null;
       const who = B.name();
       return {
-        tpl: 'library', title: 'Return library books', short: 'Books to Dokk1', key: from.key, size: 1, item: 'Library books', pay: B.rint(60, 92), lq: 1,
-        blurb: `${who} on ${from.street} has overdue library books. Pick them up at ${from.addr} and drop them at Dokk1.`,
-        stages: [B.pickupStage(from, from.addr, 1), B.dropStage(dokk1, 'Dokk1')], metres: m,
+        tpl: 'library', title: 'Return library books', short: `Books to ${CITY.library.name}`, key: from.key, size: 1, item: 'Library books', pay: B.rint(60, 92), lq: 1,
+        blurb: `${who} on ${from.street} has overdue library books. Pick them up at ${from.addr} and drop them at ${CITY.library.name}.`,
+        stages: [B.pickupStage(from, from.addr, 1), B.dropStage(dokk1, CITY.library.name)], metres: m,
       };
     },
   },
@@ -286,17 +286,17 @@ export const GIG_TEMPLATES = [
   {
     id: 'tourist', weight: 3,
     build(B) {
-      const h = B.landmark('aarhush');
+      const h = B.landmark(CITY.station.id);
       if (!h || Math.hypot(h.x - B.px, h.y - B.py) / PX > 1100) return null;
-      const dest = pick(['aros', 'domkirke', 'gamleby', 'dokk1'].map((id) => B.landmark(id)).filter(Boolean));
+      const dest = pick(CITY.touristSpots.map((id) => B.landmark(id)).filter(Boolean));
       if (!dest) return null;
       const m = B.metres(h, dest);
       if (m < 400 || m > 2600) return null;
       const who = B.name();
       return {
         tpl: 'tourist', title: `Show ${who} to ${dest.n}`, short: `Tourist: ${dest.n}`, key: `tourist${dest.n}`, pay: B.rint(90, 135),
-        blurb: `${who} just arrived at Aarhus H and wants to see ${dest.n}. Meet them at the station and lead the way.`,
-        stages: [B.pickupStage(h, 'Aarhus H'), B.dropStage(dest, dest.n)], metres: m,
+        blurb: `${who} just arrived at ${CITY.station.name} and wants to see ${dest.n}. Meet them at the station and lead the way.`,
+        stages: [B.pickupStage(h, CITY.station.name), B.dropStage(dest, dest.n)], metres: m,
       };
     },
   },

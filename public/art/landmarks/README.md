@@ -126,3 +126,31 @@ City-art pass: `gpt-image-1.5` is not listed by the API on this key, so lm_frihe
 ### `lm_friheden`
 - model `gpt-image-2`, 1536x1024, quality medium, background auto
 - An amusement park seen from directly above: a large Ferris wheel with colourful gondolas in the centre, a wooden roller coaster track loop, a carousel with a striped red and white canopy roof, small striped kiosk roofs, paths of beige paving, flower beds, a small blue pond, scattered green trees. Park centred, placed on a flat solid pure magenta (#FF00FF) background that fills the rest of the image, no shadow.  Late-1990s top-down overhead city game art, straight-down orthographic camera, chunky detailed pixel art, gritty saturated urban palette, hard pixel edges, no text, no letters, no logos.
+
+
+## Oslo pass
+
+Generated with `scripts/art/generate.mjs scripts/art/oslo-prompts.mjs art-source/landmarks-oslo` (gpt-image-2, quality medium, one generation per sprite, no retries; prompts are in `scripts/art/oslo-prompts.mjs`), then `python3 -I scripts/art/process-oslo.py` (max 640 px, 192 colours, manifest entries). All are opaque roofs (no transparency needed). Matching rules are in `scripts/landmarks-oslo.mjs`.
+
+| key | mode | match |
+|---|---|---|
+| lm_osl_opera | fit | Operahuset w810259696 |
+| lm_osl_munch | fit | Munchmuseet w545260792 |
+| lm_osl_deichman | fit | Deichman Bjørvika w621094378 |
+| lm_osl_radhus | fit | Oslo rådhus w24900009 |
+| lm_osl_slottet | fit | Det kongelige slott r12267199 |
+| lm_osl_akershus | fit | Akershus slott r13931023 |
+| lm_osl_stortinget | fit | Stortinget w29132806 |
+| lm_osl_domkirke | fit | Oslo domkirke w33204291 |
+| lm_osl_nasjonalteatret | fit | Nationaltheatret w4368869 |
+| lm_osl_oslos | fit | Oslo S w4390875 |
+| lm_osl_nasjonalmuseet | fit | Nasjonalmuseet r13920125 |
+| lm_osl_astrup | fit | Astrup Fearnley (near coordinates, Tjuvholmen) |
+| lm_osl_akerbrygge | fit | Aker Brygge Shopping w92647224 |
+| lm_osl_politihus | fit | Politihuset i Oslo w31405792 |
+| lm_osl_barcode | swatch | 23 towers within 170 m of Barcode |
+| lm_osl_gruner | swatch | brick blocks within 750 m of Grünerløkka |
+| lm_osl_kvadratur | swatch | blocks within 420 m of Kvadraturen |
+| lm_osl_frogner | swatch | villas and blocks within 650 m of Homansbyen/Frogner |
+
+Key art `art/keyart/keyart_oslo_1280.png` (16:9 crop of a 1536x1024 generation) is the Oslo city card and backdrop.

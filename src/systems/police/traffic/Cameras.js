@@ -2,13 +2,13 @@
 import Phaser from 'phaser';
 import { PX, DEPTH } from '../../../config.js';
 import { RULES as R } from './config.js';
+import { CITY } from '../../../data/cityProfile.js';
 
-const PREFS = [/^Randersvej/, /^Viborgvej/, /^Åboulevarden/, /Ringgade$/, /^Silkeborgvej/, /^Skanderborgvej/, /^Oddervej/, /^Grenåvej/,
-  /^Paludan-Müllers Vej/, /^Marselis Boulevard/, /^Jyllands Allé/, /^Frederiks Allé/, /^Strandvejen/, /^Nørrebrogade/, /^Bernhardt Jensens Boulevard/];
 
 /** Choose camera spots: round-robin over the preferred main roads that exist in the map, kerb-side, away from junctions. */
 export function planCameraSpots(world, count = R.CAMERA_COUNT) {
   const m = world.map, names = world.streetNames || m.streets || [];
+  const PREFS = CITY.speedCameraRoads;
   const cands = PREFS.map(() => []);
   const sigs = world.getTrafficSignals();
   for (let r = 0; r < m.roads.length; r++) {

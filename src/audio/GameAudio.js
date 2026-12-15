@@ -2,7 +2,7 @@
 // toggleRadio, nextStation, getStatus. No changes to gameplay/save state.
 import { SoundEffects } from './SoundEffects.js';
 import { RadioPlayer } from './RadioPlayer.js';
-import { RADIO_STATIONS } from '../data/radio.js';
+import { stationsFor } from '../data/radio.js';
 
 const SETTINGS_KEY = 'aarhus-express:audio:v1';
 
@@ -21,7 +21,7 @@ export class GameAudio {
       this.muted = settings?.muted === true;
     } catch { /* Audio remains optional when storage is unavailable. */ }
     this.effects = new SoundEffects(ctx);
-    this.radio = new RadioPlayer(RADIO_STATIONS);
+    this.radio = new RadioPlayer(stationsFor(ctx.city?.id || ctx.state?.cityId));
     this.onGesture = () => this.unlock();
     this.onPause = () => { this.paused = true; this.sync(); };
     this.onResume = () => { this.paused = false; this.sync(); };

@@ -16,13 +16,16 @@ export class CitySelectScene extends Phaser.Scene {
     this.add.text(GAME_W / 2, 225, 'Choose your city', { fontFamily: FONT, fontSize: '22px', color: '#c9d1dc' }).setOrigin(0.5);
 
     this.index = Math.max(0, CITIES.findIndex((c) => c.available));
-    const cw = 300, gap = 40, total = CITIES.length * cw + (CITIES.length - 1) * gap;
+    const cw = 280, gap = 28, total = CITIES.length * cw + (CITIES.length - 1) * gap;
     this.cards = CITIES.map((city, i) => {
-      const x = GAME_W / 2 - total / 2 + cw / 2 + i * (cw + gap), y = 400;
-      const box = this.add.rectangle(x, y, cw, 220, 0x1c2433).setStrokeStyle(3, 0x2c3648).setInteractive({ useHandCursor: city.available });
-      const name = this.add.text(x, y - 60, city.name, { fontFamily: FONT, fontSize: '40px', color: city.available ? '#ffffff' : '#5b6474', fontStyle: 'bold' }).setOrigin(0.5);
-      this.add.text(x, y - 18, city.country, { fontFamily: FONT, fontSize: '16px', color: '#7d8799' }).setOrigin(0.5);
-      this.add.text(x, y + 40, city.tagline, { fontFamily: FONT, fontSize: '16px', color: city.available ? '#c9d1dc' : '#5b6474', align: 'center', wordWrap: { width: cw - 40 } }).setOrigin(0.5);
+      const x = GAME_W / 2 - total / 2 + cw / 2 + i * (cw + gap), y = 420;
+      const box = this.add.rectangle(x, y, cw, 320, 0x1c2433).setStrokeStyle(3, 0x2c3648).setInteractive({ useHandCursor: city.available });
+      const artKey = `art:keyart:${city.keyart}`;
+      if (city.keyart && this.textures.exists(artKey)) this.add.image(x, y - 158 + 73, artKey).setDisplaySize(cw - 16, 146);
+      else this.add.rectangle(x, y - 158 + 73, cw - 16, 146, 0x141a26);
+      const name = this.add.text(x, y + 6, city.name, { fontFamily: FONT, fontSize: '36px', color: city.available ? '#ffffff' : '#5b6474', fontStyle: 'bold' }).setOrigin(0.5);
+      this.add.text(x, y + 40, city.country, { fontFamily: FONT, fontSize: '16px', color: '#7d8799' }).setOrigin(0.5);
+      this.add.text(x, y + 98, city.tagline, { fontFamily: FONT, fontSize: '15px', color: city.available ? '#c9d1dc' : '#5b6474', align: 'center', wordWrap: { width: cw - 40 } }).setOrigin(0.5);
       box.on('pointerover', () => { if (city.available) { this.index = i; this._refresh(); } });
       box.on('pointerdown', () => { if (city.available) this._choose(); });
       return { box, name, city };
@@ -56,7 +59,12 @@ export class CitySelectScene extends Phaser.Scene {
 
   _backdrop() {
     if (this.textures.exists('art:keyart:main')) {
-      this.add.image(GAME_W / 2, GAME_H / 2, 'art:keyart:main').setDisplaySize(GAME_W, GAME_H);
+      this.backdrops = {};
+      for (const c of CITIES) {
+        if (!c.available || !c.keyart || !this.textures.exists(`art:keyart:${c.keyart}`)) continue;
+        this.backdrops[c.id] = this.add.image(GAME_W / 2, GAME_H / 2, `art:keyart:${c.keyart}`).setDisplaySize(GAME_W, GAME_H).setVisible(false);
+      }
+      this.backdrops.aarhus?.setVisible(true);
       this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x0a0e16, 0.55);
       return;
     }
@@ -78,6 +86,7 @@ export class CitySelectScene extends Phaser.Scene {
   }
 
   _refresh() {
+    if (this.backdrops) for (const [id, img] of Object.entries(this.backdrops)) img.setVisible(id === (CITIES[this.index]?.id));
     this.cards.forEach((c, i) => c.box.setStrokeStyle(3, i === this.index ? 0xf2b134 : 0x2c3648).setFillStyle(i === this.index ? 0x243049 : 0x1c2433));
   }
 

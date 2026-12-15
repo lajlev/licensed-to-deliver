@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { CHARACTERS } from '../data/characters.js';
+import { CHARACTERS, localCharacter } from '../data/characters.js';
 import { getCity } from '../data/cities.js';
 import { session, loadSave, deleteSave } from '../core/state.js';
 import { optionTags } from '../core/options.js';
@@ -16,14 +16,16 @@ export class CharacterSelectScene extends Phaser.Scene {
   create() {
     const city = getCity(this.cityId);
     this.cameras.main.setBackgroundColor('#121722');
-    if (this.textures.exists('art:keyart:main')) {
-      this.add.image(GAME_W / 2, GAME_H / 2, 'art:keyart:main').setDisplaySize(GAME_W, GAME_H);
+    const kaKey = this.textures.exists(`art:keyart:${city?.keyart}`) ? `art:keyart:${city.keyart}` : 'art:keyart:main';
+    if (this.textures.exists(kaKey)) {
+      this.add.image(GAME_W / 2, GAME_H / 2, kaKey).setDisplaySize(GAME_W, GAME_H);
       this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x0a0e16, 0.82);
     }
     this.add.text(GAME_W / 2, 50, `${city.name}: who is riding today?`, { fontFamily: FONT, fontSize: '34px', color: '#f2b134', fontStyle: 'bold' }).setOrigin(0.5);
     this.index = 0;
     const cw = 222, gap = 18, total = CHARACTERS.length * cw + (CHARACTERS.length - 1) * gap;
-    this.cards = CHARACTERS.map((ch, i) => {
+    this.cards = CHARACTERS.map((base, i) => {
+      const ch = localCharacter(base, this.cityId);
       const x = GAME_W / 2 - total / 2 + cw / 2 + i * (cw + gap), y = 330;
       const box = this.add.rectangle(x, y, cw, 400, 0x1c2433).setStrokeStyle(3, 0x2c3648).setInteractive({ useHandCursor: true });
       this.add.circle(x, y - 130, 62, 0x2a3446);

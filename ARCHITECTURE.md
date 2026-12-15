@@ -47,6 +47,14 @@ node scripts/fetch-places.mjs aarhus   # optional: suburb/neighbourhood place no
   - `drive`, `walk`: graphs `{ n: [x0,y0,…], e: [a, b, oneway, widthPx, …] }` (only the largest connected component is kept). `drive.s` is a string with one base-36 char per drive edge: speed limit in km/h divided by 10
   - `busStops`, `busRoutes`, `trafficSignals` (flat `[x,y,node,…]`), `taxiStands`, `vehicleShops`: see **Realistic mode & options**
 
+## Cities (Aarhus, Oslo)
+
+- `src/data/cities.js`: card, `mapUrl`, `spawn`/`hospital`/`policeStation` landmark ids, `keyart` texture id. Saves are already per city and character (`aarhus-express:v1:<city>:<character>`), so Aarhus saves are untouched.
+- Map pipeline takes `--city <id>` (or a bare id) in `fetch-osm`, `fetch-places`, `fetch-transport` and `build-map`. Per-city bbox (and `routeTypes`) in `scripts/cities.mjs`, curated places in `scripts/landmarks.mjs` (Aarhus) or `scripts/landmarks-<id>.mjs` (same exports plus `TAXI_FALLBACK`). Oslo: `routeTypes: ['bus','tram']`, trams are treated as bus routes (names prefixed `Tram`, stops from `railway=tram_stop`, snapped to the drive graph). The raw Oslo download `data/oslo/osm-raw.json` is gitignored. Aarhus output is byte-identical (apart from `generated`) to the pre-Oslo pipeline.
+- Per-city content that systems read: `src/data/cityProfile.js` (`CITY` object plus in-place patches of `TEMPLATES`, `COURIER.hubs`, `EVENT_RULES`, `PARKS`, `HIDEOUTS`, `WORKSHOPS`, `IMPOUND`, `SOS`, `RACK_SITES`, `T.CYC_CENTRE`). `GameScene.init` calls `applyCity(cityId)` before any system is built; Aarhus values are the defaults and are restored on each call. Other per-city tables are keyed by city id: `contacts.js`, `home.js` (tiers), `shop.js` (SHOP, DEALERS), `radio.js` (`stationsFor`), `characters.js` (`CITY_CHARACTERS` flavour text; same five archetypes everywhere). Landmark ids in these tables must exist in that city's `map.landmarks` (missing ones are skipped).
+- Oslo landmark ids: operaen, munch, deichman, radhus, domkirke, slottet, akershus, stortinget, nationaltheatret, nasjonalmuseet, oslos, astrup, akerbrygge, steenstrom, oslocity, barcodefood, spektrum, vulkan, grunerlokka, kvadraturen, groenland, toyen, police, hospital and street landmarks (karljohan, storgata, thorvald, ...).
+- Oslo roof art: `lm_osl_*` in `public/art/landmarks/` (README there), key art `art:keyart:oslo`. Currency stays "kr" and number formatting stays `da-DK` in both cities.
+
 ## Module map
 
 ```
